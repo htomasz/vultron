@@ -17,14 +17,13 @@ from edu_util import _min_api_date, _safe_float, _safe_int, _txt, _zebrania_attr
 logger = logging.getLogger("Vultron")
 
 # Ustawiane przez init(); do tego czasu fetchery nie działają.
-publish_sensor = None
-db_connect = None
-db_lock = None
+_DEPS = ("publish_sensor", "db_connect", "db_lock")
+publish_sensor = db_connect = db_lock = None
 
 
 def init(**deps) -> None:
-    """Zależności z vultron.py: publish_sensor, db_connect, db_lock."""
-    unknown = set(deps) - {"publish_sensor", "db_connect", "db_lock"}
+    """Zależności z vultron.py, tylko nazwy z _DEPS."""
+    unknown = set(deps) - set(_DEPS)
     if unknown:
         raise TypeError(f"nieznane zależności: {sorted(unknown)}")
     globals().update(deps)

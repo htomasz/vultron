@@ -44,7 +44,7 @@ def v():
 
 
 # Moduły z przeniesionymi fetcherami: mają własne `datetime` i `publish_sensor`.
-EDU_FETCH_MODULES = ("edu_preschool",)
+EDU_FETCH_MODULES = ("edu_preschool", "edu_school")
 
 
 def patch_edu(monkeypatch, v, name, value):
@@ -87,3 +87,12 @@ def eu():
         sys.path.insert(0, str(SRC.parent))
     import edu_util
     return edu_util
+
+
+@pytest.fixture(scope="module")
+def edb():
+    """Warstwa bazy eduVULCAN (vultron/edu_db.py); bez importu vultron.py."""
+    if str(SRC.parent) not in sys.path:
+        sys.path.insert(0, str(SRC.parent))
+    import edu_db
+    return edu_db

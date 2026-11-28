@@ -46,11 +46,11 @@ def test_slugify(v):
     assert v.slugify(None) == "unknown"
 
 
-def test_safe_int(v):
-    assert v._safe_int("5") == 5
-    assert v._safe_int(None) == 0
-    assert v._safe_int("abc") == 0
-    assert v._safe_int(None, default=-1) == -1
+def test_safe_int(eu):
+    assert eu._safe_int("5") == 5
+    assert eu._safe_int(None) == 0
+    assert eu._safe_int("abc") == 0
+    assert eu._safe_int(None, default=-1) == -1
 
 
 @pytest.mark.parametrize("raw, expected", [
@@ -71,25 +71,25 @@ def test_normalize_date_prefix(v, raw, expected):
     assert v._normalize_date_prefix(raw) == expected
 
 
-def test_min_api_date(v):
+def test_min_api_date(eu):
     items = [{"data": "2026-11-05T10:00"}, {"data": "3.11.2026"}, {"data": None},
              {"data": "śmieci"}, "nie-słownik"]
-    assert v._min_api_date(items, "data") == "2026-11-03"
-    assert v._min_api_date([{"data": None}], "data") is None
-    assert v._min_api_date([], "data") is None
+    assert eu._min_api_date(items, "data") == "2026-11-03"
+    assert eu._min_api_date([{"data": None}], "data") is None
+    assert eu._min_api_date([], "data") is None
 
 
-def test_date_or_empty(v):
-    assert v._date_or_empty("2026-11-05T10:00:00") == "2026-11-05"
-    assert v._date_or_empty("5.11.2026") == "5.11.2026"
-    assert v._date_or_empty("<b>x</b>") == ""
-    assert v._date_or_empty(None) == ""
+def test_date_or_empty(eu):
+    assert eu._date_or_empty("2026-11-05T10:00:00") == "2026-11-05"
+    assert eu._date_or_empty("5.11.2026") == "5.11.2026"
+    assert eu._date_or_empty("<b>x</b>") == ""
+    assert eu._date_or_empty(None) == ""
 
 
-def test_clean_text(v):
-    assert v.clean_text("a\nb\r") == "a b"
-    assert v.clean_text("x" * 300) == "x" * 197 + "..."
-    assert v.clean_text(None) == ""
+def test_clean_text(eu):
+    assert eu.clean_text("a\nb\r") == "a b"
+    assert eu.clean_text("x" * 300) == "x" * 197 + "..."
+    assert eu.clean_text(None) == ""
 
 
 def test_clean_html_text_and_unsafe_links(v):
@@ -110,9 +110,9 @@ def _size(obj):
     return len(json.dumps(obj, ensure_ascii=False).encode("utf-8"))
 
 
-def test_fit_attr_list_small_list_unchanged(v):
+def test_fit_attr_list_small_list_unchanged(eu):
     items = [{"id": i, "t": "krótko"} for i in range(5)]
-    kept, skipped = v._fit_attr_list(items)
+    kept, skipped = eu._fit_attr_list(items)
     assert kept == items and skipped == 0
 
 
@@ -156,7 +156,7 @@ def test_fit_messages_clears_oldest_bodies_keeps_headers(eu):
 
 # ── kasowanie wpisów usuniętych w dzienniku ────────────────────────────────
 
-def test_delete_missing(v, db):
+def test_delete_missing(edb, db):
     for slug in ("jan", "ola"):
         for rid, d in [("r1", "2026-10-01"), ("r2", "2026-10-15"), ("r3", "2026-09-01"),
                        ("r4", "zła data"), ("r5", "2026-11-20")]:
@@ -164,7 +164,7 @@ def test_delete_missing(v, db):
     db.commit()
     cur = db.cursor()
     # API zwróciło tylko r1 w zakresie 2026-10-01..2026-10-31.
-    n = v._delete_missing(cur, "remarks", "remark_id", "jan", {"janr1"}, "2026-10-01", "2026-10-31")
+    n = edb._delete_missing(cur, "remarks", "remark_id", "jan", {"janr1"}, "2026-10-01", "2026-10-31")
     db.commit()
     assert n == 1
     left = {r[0] for r in db.execute("SELECT remark_id FROM remarks WHERE student_slug='jan'")}
@@ -173,9 +173,9 @@ def test_delete_missing(v, db):
     assert db.execute("SELECT COUNT(*) FROM remarks WHERE student_slug='ola'").fetchone()[0] == 5
 
 
-def test_delete_missing_unknown_table(v, db):
+def test_delete_missing_unknown_table(edb, db):
     with pytest.raises(KeyError):
-        v._delete_missing(db.cursor(), "grades", "id", "jan", set())
+        edb._delete_missing(db.cursor(), "grades", "id", "jan", set())
 
 
 # ── retencja ───────────────────────────────────────────────────────────────
@@ -571,9 +571,9 @@ def test_mobile_api_option_requires_explicit_true(v):
     assert v.MOBILE_API is False   # w testowym options.json opcji nie ma
 
 
-def test_remark_row(v):
-    assert v._remark_row({"id": 0}, "jan") is None
-    row = v._remark_row({"id": 7, "data": "2026-10-01T00:00:00", "tresc": "<b>Pochwała</b> za pomoc",
+def test_remark_row(eu):
+    assert eu._remark_row({"id": 0}, "jan") is None
+    row = eu._remark_row({"id": 7, "data": "2026-10-01T00:00:00", "tresc": "<b>Pochwała</b> za pomoc",
                          "autor": "A", "kategoria": "K", "liczbaPunktow": 5}, "jan")
     assert row == ("7", "jan", "2026-10-01", "**Pochwała** za pomoc", "A", "K", "5", "pozytywna")
 
@@ -978,8 +978,8 @@ def _przedmiot(**extra):
     }
 
 
-def test_subject_summary_grades_and_correction(v):
-    s = v._subject_summary(_przedmiot())
+def test_subject_summary_grades_and_correction(eu):
+    s = eu._subject_summary(_przedmiot())
     assert s["oceny"] == [
         {"w": "5", "d": "08.10", "i": "Sprawdzian: Dział 1", "pop": ["2"]},
         {"w": "4+", "d": "02.10", "i": "Kartkówka"},
@@ -989,36 +989,36 @@ def test_subject_summary_grades_and_correction(v):
     assert s["srednia_proc"] == 47.0
 
 
-def test_subject_summary_average_from_api(v):
-    s = v._subject_summary(_przedmiot(srednia="4,25"))
+def test_subject_summary_average_from_api(eu):
+    s = eu._subject_summary(_przedmiot(srednia="4,25"))
     assert (s["srednia"], s["srednia_zrodlo"]) == (4.25, "vulcan")
 
 
-def test_subject_summary_api_zero_means_no_average(v):
+def test_subject_summary_api_zero_means_no_average(eu):
     # 0.0 z API przy włączonych średnich = brak ocen liczonych; nie liczymy własnej.
-    s = v._subject_summary(_przedmiot(srednia=0.0))
+    s = eu._subject_summary(_przedmiot(srednia=0.0))
     assert (s["srednia"], s["srednia_zrodlo"]) == (None, None)
 
 
-def test_subject_summary_weighted_without_api_field(v):
+def test_subject_summary_weighted_without_api_field(eu):
     # Poprawiona "2" nie liczy się: (5*2 + 4.5*1) / 3 = 4.83.
-    s = v._subject_summary(_przedmiot())
+    s = eu._subject_summary(_przedmiot())
     assert (s["srednia"], s["srednia_zrodlo"]) == (4.83, "wyliczona")
 
 
-def test_subject_summary_averages_disabled_ignores_weights(v):
+def test_subject_summary_averages_disabled_ignores_weights(eu):
     # Szkoła bez średnich: API daje 0.0, liczymy zwykłą średnią: (5 + 4.5) / 2.
-    s = v._subject_summary(_przedmiot(srednia=0.0), srednie_wlaczone=False)
+    s = eu._subject_summary(_przedmiot(srednia=0.0), srednie_wlaczone=False)
     assert (s["srednia"], s["srednia_zrodlo"]) == (4.75, "wyliczona")
 
 
-def test_subject_summary_bad_and_zero_weights(v):
+def test_subject_summary_bad_and_zero_weights(eu):
     p = {"kolumnyOcenyCzastkowe": [{"kategoriaKolumny": "K", "nazwaKolumny": "", "oceny": [
         {"wpis": "6", "dataOceny": "01.10.2026", "waga": "abc"},   # zła waga -> 1.0
         {"wpis": "1", "dataOceny": "02.10.2026", "waga": 0},       # waga 0 -> pomijana
         {"wpis": "3", "dataOceny": "03.10.2026", "waga": None},    # brak wagi -> 1.0
     ]}]}
-    s = v._subject_summary(p)
+    s = eu._subject_summary(p)
     assert (s["srednia"], s["srednia_zrodlo"]) == (4.5, "wyliczona")
     assert s["srednia_proc"] is None
 
@@ -1227,11 +1227,11 @@ def test_submit_totp_without_secret_fails_clearly(v, monkeypatch):
         v._submit_totp(driver=None, wait=None)
 
 
-def test_zebrania_attrs(v):
+def test_zebrania_attrs(eu):
     small = [{"data": "2026-11-20", "temat": "Wywiadówka"}]
-    assert v._zebrania_attrs(small) == {"zebrania": small, "icon": "mdi:account-group"}
+    assert eu._zebrania_attrs(small) == {"zebrania": small, "icon": "mdi:account-group"}
     big = [{"data": "2026-11-20", "temat": "ż" * 500} for _ in range(60)]
-    attrs = v._zebrania_attrs(big)
+    attrs = eu._zebrania_attrs(big)
     assert attrs["pominiete"] == len(big) - len(attrs["zebrania"]) > 0
 
 
@@ -1644,8 +1644,8 @@ def test_on_login_form(v, driver, expected):
     ("jutro o ósmej", None),
     (None, None), ("", None), ({}, None), (20260907, None),
 ])
-def test_parse_cal_dt(v, raw, expected):
-    got = v._parse_cal_dt(raw)
+def test_parse_cal_dt(eu, raw, expected):
+    got = eu._parse_cal_dt(raw)
     assert (got.isoformat() if got else None) == expected
 
 

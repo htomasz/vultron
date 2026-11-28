@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from conftest import EDU_FETCH_MODULES
+
 SRC = Path(__file__).resolve().parents[1] / "vultron" / "vultron.py"
 
 
@@ -18,13 +20,15 @@ def test_main_loop_binds_edu_right_after_gpe_branch():
     assert ast.unparse(bind) == "_edu_bind()"
 
 
-def test_edu_bind_sets_vultron_dependencies(v):
-    ep = sys.modules["edu_preschool"]
-    assert ep.publish_sensor is v.publish_sensor
-    assert ep.db_connect is v.db_connect
-    assert ep.db_lock is v.db_lock
+@pytest.mark.parametrize("name", EDU_FETCH_MODULES)
+def test_edu_bind_sets_every_dependency_from_vultron(v, name):
+    mod = sys.modules[name]
+    assert mod._DEPS
+    for dep in mod._DEPS:
+        assert getattr(mod, dep) is getattr(v, dep), f"{name}.{dep}"
 
 
-def test_init_rejects_unknown_dependency(v):
+@pytest.mark.parametrize("name", EDU_FETCH_MODULES)
+def test_init_rejects_unknown_dependency(v, name):
     with pytest.raises(TypeError):
-        sys.modules["edu_preschool"].init(publish_sensr=None)
+        sys.modules[name].init(publish_sensr=None)
