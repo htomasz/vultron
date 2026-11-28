@@ -42,9 +42,13 @@ def test_prune_sql_matches_old_fstrings_and_tables():
         assert delete_sql.split() == ["DELETE", "FROM", table, "WHERE", "rowid=?"]
 
 
+# Fetchery przeniesione do edu_*.py (faza 4) też wołają _delete_missing.
+EDU_TREES = [ast.parse(f.read_text(encoding="utf-8")) for f in sorted(SRC.parent.glob("edu_*.py"))]
+
+
 def test_every_delete_missing_call_has_sql():
     known = set(_constant("_DELETE_MISSING_SQL"))
-    calls = [n for n in ast.walk(TREE) if isinstance(n, ast.Call)
+    calls = [n for tree in (TREE, *EDU_TREES) for n in ast.walk(tree) if isinstance(n, ast.Call)
              and getattr(n.func, "id", None) == "_delete_missing"]
     assert calls
     for call in calls:

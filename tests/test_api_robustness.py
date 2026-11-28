@@ -22,6 +22,7 @@ import sqlite3
 import httpx
 import pytest
 
+from conftest import patch_edu
 from test_golden_master import BASE, KID, PRESCHOOL_API, SCHOOL_API, STUDENT, _FixedDatetime, _Ha, _transport
 
 BAD = {"null": None, "liczba": 7, "tekst": "x", "lista": [], "obiekt": {}}
@@ -73,11 +74,11 @@ def _with(value, at, new):
 @pytest.fixture
 def run_fetch(v, db, monkeypatch, tmp_path):
     """Uruchamia fetcher na kopii bazy; zwraca (wyjątek, wiersze tabeli)."""
-    monkeypatch.setattr(v, "datetime", _FixedDatetime)
+    patch_edu(monkeypatch, v, "datetime", _FixedDatetime)
 
     async def _no_publish(*args, **kwargs):
         return None
-    monkeypatch.setattr(v, "publish_sensor", _no_publish)
+    patch_edu(monkeypatch, v, "publish_sensor", _no_publish)
     template = tmp_path / "pusta.db"
     shutil.copy(v.DB_PATH, template)
 

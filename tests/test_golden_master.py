@@ -26,6 +26,8 @@ from pathlib import Path
 import httpx
 import pytest
 
+from conftest import patch_edu
+
 
 GOLDEN = Path(__file__).resolve().parent / "golden" / "edu_fetchers.json"
 GOLDEN_MOBILE = Path(__file__).resolve().parent / "golden" / "edu_mobile.json"
@@ -239,7 +241,7 @@ def _dump_db(path: str) -> dict:
 
 
 def _run_all(v, monkeypatch, published) -> dict:
-    monkeypatch.setattr(v, "datetime", _FixedDatetime)
+    patch_edu(monkeypatch, v, "datetime", _FixedDatetime)
     sync_sent = {}
     monkeypatch.setattr(v, "publish_sensor_sync",
                         lambda e, st, n, a=None: sync_sent.update({e: [st, n, a or {}]}))
@@ -364,7 +366,7 @@ class _FakeHebe:
 
 
 def _run_mobile(v, monkeypatch, published) -> dict:
-    monkeypatch.setattr(v, "datetime", _FixedDatetime)
+    patch_edu(monkeypatch, v, "datetime", _FixedDatetime)
     monkeypatch.syspath_prepend(str(Path(v.__file__).parent))
     import hebe
     import hebe_web

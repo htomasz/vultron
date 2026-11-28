@@ -39,7 +39,20 @@ def v():
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = val
+    mod._edu_bind()   # jak main_loop (część eduVULCAN)
     return mod
+
+
+# Moduły z przeniesionymi fetcherami: mają własne `datetime` i `publish_sensor`.
+EDU_FETCH_MODULES = ("edu_preschool",)
+
+
+def patch_edu(monkeypatch, v, name, value):
+    """monkeypatch.setattr na vultron.py i na modułach edu_* z fetcherami."""
+    monkeypatch.setattr(v, name, value)
+    for mod in EDU_FETCH_MODULES:
+        if hasattr(sys.modules[mod], name):
+            monkeypatch.setattr(sys.modules[mod], name, value)
 
 
 @pytest.fixture
@@ -63,7 +76,7 @@ def published(v, monkeypatch, db):
 
     async def fake_publish(ha, entity, state, name, attrs):
         out[entity] = (state, attrs)
-    monkeypatch.setattr(v, "publish_sensor", fake_publish)
+    patch_edu(monkeypatch, v, "publish_sensor", fake_publish)
     return out
 
 
