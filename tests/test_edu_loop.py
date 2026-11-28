@@ -1,0 +1,105 @@
+"""Pętla cykli eduVULCAN (edu_loop.run): odrzucone logowanie i backoff.
+
+Logowanie, HA i czekanie są atrapami; przerwa między cyklami (wait_for z
+timeout=10) nie czeka naprawdę, tylko się liczy.
+"""
+import asyncio
+import logging
+from types import SimpleNamespace
+
+import pytest
+
+import edu_auth
+import edu_loop
+from conftest import patch_edu
+
+real_asyncio = asyncio
+
+
+@pytest.fixture
+def loop_env(v, monkeypatch):
+    calls = {"auth": 0, "status": [], "waits": 0}
+
+    async def anoop(*a, **k):
+        return None
+
+    async def status(ha, state, msg, last):
+        calls["status"].append(state)
+
+    async def fake_wait_for(aw, timeout):
+        if timeout == 10:   # odliczanie przerwy między cyklami
+            aw.close()
+            calls["waits"] += 1
+            await real_asyncio.sleep(0)
+            raise real_asyncio.TimeoutError
+        return await real_asyncio.wait_for(aw, timeout)
+
+    monkeypatch.setattr(edu_loop, "asyncio", SimpleNamespace(
+        wait_for=fake_wait_for, to_thread=real_asyncio.to_thread, TimeoutError=real_asyncio.TimeoutError))
+    for name in ("restore_entities_from_cache", "check_and_restore", "_run_size_monitor",
+                 "_run_retention_if_due"):
+        patch_edu(monkeypatch, v, name, anoop)
+    patch_edu(monkeypatch, v, "_publish_status", status)
+    patch_edu(monkeypatch, v, "_try_reuse_cached_session", lambda: None)
+    patch_edu(monkeypatch, v, "_test_mode", True)
+    patch_edu(monkeypatch, v, "MOBILE_API", False)
+    patch_edu(monkeypatch, v, "_cycle_wait", lambda mobile_ok: 60)
+    return calls
+
+
+def _rejecting_auth(calls, stop_event=None, stop_on=None):
+    def auth():
+        calls["auth"] += 1
+        if stop_on and calls["auth"] == stop_on:
+            stop_event.set()
+        raise edu_auth.LoginRejected("odrzucone")
+    return auth
+
+
+def test_login_rejected_twice_stops_addon(v, monkeypatch, loop_env):
+    patch_edu(monkeypatch, v, "IS_ADDON", True)
+    patch_edu(monkeypatch, v, "run_diary_auth", _rejecting_auth(loop_env))
+    stop = real_asyncio.Event()
+    real_asyncio.run(real_asyncio.wait_for(edu_loop.run(stop), timeout=5))
+    assert loop_env["auth"] == v.LOGIN_REJECTED_STOP_AFTER == 2
+    assert loop_env["status"] == ["error", "authentication_error"]
+    assert stop.is_set()
+
+
+def test_login_rejected_twice_docker_waits_for_sigterm(v, monkeypatch, loop_env):
+    patch_edu(monkeypatch, v, "IS_ADDON", False)
+    patch_edu(monkeypatch, v, "run_diary_auth", _rejecting_auth(loop_env))
+
+    async def scenario():
+        stop = real_asyncio.Event()
+        task = real_asyncio.create_task(edu_loop.run(stop))
+        for _ in range(200):
+            await real_asyncio.sleep(0.01)
+            if "authentication_error" in loop_env["status"]:
+                break
+        await real_asyncio.sleep(0.1)
+        assert not task.done()          # Docker: bez wyjścia z procesu (restart = kolejne złe hasło)
+        stop.set()                      # SIGTERM / docker compose restart
+        await real_asyncio.wait_for(task, timeout=2)
+
+    real_asyncio.run(scenario())
+    assert loop_env["auth"] == 2        # bez trzeciej próby
+
+
+def test_failed_logins_back_off(v, monkeypatch, loop_env, caplog):
+    patch_edu(monkeypatch, v, "IS_ADDON", True)
+    stop = real_asyncio.Event()
+
+    def auth():   # logowanie nieudane (nie odrzucone): bez zatrzymania, z backoffem
+        loop_env["auth"] += 1
+        if loop_env["auth"] == 3:
+            stop.set()
+        return None, None, None
+    patch_edu(monkeypatch, v, "run_diary_auth", auth)
+    with caplog.at_level(logging.WARNING, logger="Vultron"):
+        real_asyncio.run(real_asyncio.wait_for(edu_loop.run(stop), timeout=5))
+    assert loop_env["auth"] == 3
+    # Cykl 1: 60 s = 6 odliczeń; cykl 2: 60 s + 1 krok backoffu (600 s) = 66.
+    assert loop_env["waits"] == 6 + (60 + edu_loop.AUTH_BACKOFF_STEP_SECONDS) // 10
+    assert "2 nieudanych logowań z rzędu - wydłużam przerwę o 10 min" in caplog.text
+    assert loop_env["status"] == ["error", "error", "error"]
