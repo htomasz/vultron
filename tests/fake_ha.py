@@ -16,6 +16,8 @@ from pathlib import Path
 from aiohttp import web
 
 PORT, EVENTS, TOKEN = int(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+# "down": HA jeszcze nie wstało (/config = 502), np. start dodatku przed HA.
+HA_DOWN = sys.argv[4:] == ["down"]
 SIOCGIFFLAGS, SIOCSIFFLAGS, IFF_UP = 0x8913, 0x8914, 0x1
 
 
@@ -40,6 +42,8 @@ async def rest(request: web.Request) -> web.Response:
         return web.json_response({"message": "401: Unauthorized"}, status=401)
     path = re.sub(r"^/(core/)?api", "", request.path)
     if path == "/config":
+        if HA_DOWN:
+            return web.json_response({"message": "502: Bad Gateway"}, status=502)
         return web.json_response({"version": "2026.11.0", "time_zone": "Europe/Warsaw"})
     if path.startswith("/states/"):
         entity = path.split("/", 2)[2]

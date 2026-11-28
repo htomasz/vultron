@@ -394,8 +394,12 @@ def _run_gpe_loop(v, monkeypatch, published, *, is_addon, outcomes, expect_calls
     patch_edu(monkeypatch, v, "_test_mode", True)
     for name in ("_become_child_subreaper", "_log_timezone_info", "copy_resources", "run_setup_ui"):
         monkeypatch.setattr(v, name, lambda *a, **k: None)
-    for name in ("wait_for_ha_api", "restore_entities_from_cache", "_run_size_monitor", "check_and_restore"):
+    for name in ("restore_entities_from_cache", "_run_size_monitor", "check_and_restore"):
         monkeypatch.setattr(v, name, anoop)
+
+    async def ha_ready(*a, **k):
+        return True
+    monkeypatch.setattr(v, "wait_for_ha_api", ha_ready)
 
     async def scenario():
         task = real_asyncio.create_task(v.gdansk_main_loop())
@@ -1999,3 +2003,17 @@ def test_frequency_stats_periods_objects_out_of_order(v, published):
 def test_frequency_stats_periods_other_shapes(v, published, okresy, expected):
     rows = _stats_rows(v, published, okresy)
     assert (rows[0]["s1"], rows[0]["s2"]) == expected
+
+
+def test_wait_for_ha_api_stops_on_sigterm(v, monkeypatch):
+    # HA niedostępne (odmowa połączenia): SIGTERM w trakcie czekania kończy czekanie
+    # od razu, a nie dopiero gdy HA wstanie (wcześniej proces wisiał do SIGKILL).
+    monkeypatch.setattr(v, "HA_URL", "http://127.0.0.1:9/api")
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+
+    async def scenario():
+        stop = asyncio.Event()
+        asyncio.get_running_loop().call_later(0.2, stop.set)
+        return await asyncio.wait_for(v.wait_for_ha_api(stop), timeout=3)
+
+    assert asyncio.run(scenario()) is False

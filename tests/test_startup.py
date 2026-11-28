@@ -72,7 +72,7 @@ def _isolation():
         pytest.skip(problem)
 
 
-def _run(tmp_path: Path, mode: str, wait_for: str, timeout: float = 60) -> dict:
+def _run(tmp_path: Path, mode: str, wait_for: str, timeout: float = 60, ha_down: bool = False) -> dict:
     data, config = tmp_path / "data", tmp_path / "config"
     data.mkdir()
     config.mkdir()
@@ -97,7 +97,7 @@ def _run(tmp_path: Path, mode: str, wait_for: str, timeout: float = 60) -> dict:
     script = (
         "set -e; "
         f"mount --bind '{data}' /data; mount --bind '{config}' /config; mount --bind '{hosts}' /etc/hosts; "
-        f"'{sys.executable}' '{TESTS / 'fake_ha.py'}' {port} /data/fake_ha.jsonl {TOKEN} & "
+        f"'{sys.executable}' '{TESTS / 'fake_ha.py'}' {port} /data/fake_ha.jsonl {TOKEN}{' down' if ha_down else ''} & "
         "i=0; while [ ! -e /data/fake_ha.jsonl.ready ]; do i=$((i+1)); [ $i -gt 100 ] && exit 97; sleep 0.1; done; "
         f"exec '{sys.executable}' '{TESTS / 'startup_launcher.py'}'"
     )
@@ -163,3 +163,14 @@ def test_startup_docker(tmp_path):
 def test_startup_gpe(tmp_path):
     r = _run(tmp_path, "gdansk", "[GPE] Następny odczyt")
     _check(r, "/core/api/", "/core/websocket", "sensor.vultron_gdansk_status", "Vultron Gdańsk zatrzymany")
+
+
+# HA nie wstaje (start dodatku przed HA, zły adres w Dockerze): SIGTERM w trakcie
+# czekania na HA API kończy proces z kodem 0 (wcześniej czekał do SIGKILL).
+@pytest.mark.parametrize("mode", ["docker", "gdansk"])
+def test_sigterm_while_waiting_for_ha(tmp_path, mode):
+    r = _run(tmp_path, mode, "Czekam na HA API", ha_down=True)
+    assert r["sigterm"] and r["code"] == 0, f"SIGTERM: {r['sigterm']}, kod {r['code']}\n{r['err'][-2000:]}"
+    assert "Vultron zatrzymany przed gotowością HA API." in r["log"]
+    assert "HA API gotowe." not in r["log"]
+    assert "Traceback" not in r["err"], r["err"][-3000:]

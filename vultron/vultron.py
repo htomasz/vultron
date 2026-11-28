@@ -907,18 +907,27 @@ def copy_resources() -> None:
                 n += 1
     logger.info("Skopiowano %d plików JS do /local/vultron/", n)
 
-async def wait_for_ha_api() -> None:
+async def wait_for_ha_api(stop: asyncio.Event | None = None) -> bool:
+    """Czeka na HA API. False = sygnał stopu (SIGTERM) przyszedł przed gotowością HA."""
     async with httpx.AsyncClient() as c:
-        while True:
+        while stop is None or not stop.is_set():
             try:
                 r = await c.get(f"{HA_URL}/config", headers=HA_HEADERS, timeout=5)
                 if r.status_code == 200:
                     logger.info("HA API gotowe.")
-                    return
+                    return True
             except Exception as e:
                 logger.debug("HA API jeszcze niedostępne: %s", e)
             logger.info("Czekam na HA API…")
-            await asyncio.sleep(5)
+            if stop is None:
+                await asyncio.sleep(5)
+                continue
+            # Przerwa przerywana sygnałem stopu (wcześniej sleep(5) w pętli bez końca).
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=5)
+            except asyncio.TimeoutError:
+                pass
+    return False
 
 def run_setup_ui() -> None:
     log = logging.getLogger("UI-SETUP")
@@ -1035,7 +1044,9 @@ async def gdansk_main_loop() -> None:
     _become_child_subreaper()
     _log_timezone_info()
     copy_resources()
-    await wait_for_ha_api()
+    if not await wait_for_ha_api(stop):
+        logger.info("Vultron zatrzymany przed gotowością HA API.")
+        return
     run_setup_ui()
     conn = db_connect()
     db_init(conn)
@@ -1169,7 +1180,9 @@ async def main_loop() -> None:
     logger.info("=====================================")
 
     copy_resources()
-    await wait_for_ha_api()
+    if not await wait_for_ha_api(stop_event):
+        logger.info("Vultron zatrzymany przed gotowością HA API.")
+        return
     await asyncio.to_thread(run_setup_ui)   # synchroniczny websocket - poza pętlą zdarzeń
 
     db_conn = db_connect()
