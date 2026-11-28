@@ -2,7 +2,7 @@
 Selenium, 2FA, wybór ucznia, cache sesji (vul.pkl), sondowanie API mobilnego,
 pomocniki sesji HTTP.
 
-Bez `import vultron`: CONFIG, MOBILE_API, TOTP_KEY (liczone przy starcie,
+Bez `import vultron`: CONFIG, MOBILE_API, TOTP_KEY, IS_ADDON (liczone przy starcie,
 czyta je też GPE) oraz _get_driver i _hard_kill_service (funkcje strefy GPE)
 daje init(), wołane przez vultron._edu_bind().
 """
@@ -16,6 +16,7 @@ import os
 import re
 import secrets
 import struct
+import tempfile
 import time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
@@ -32,8 +33,8 @@ from edu_util import _url_for_log, bind_deps, slugify
 logger = logging.getLogger("Vultron")
 
 # Ustawiane przez init(); do tego czasu logowanie nie działa.
-_DEPS = ("CONFIG", "MOBILE_API", "TOTP_KEY", "_get_driver", "_hard_kill_service")
-CONFIG = MOBILE_API = TOTP_KEY = _get_driver = _hard_kill_service = None
+_DEPS = ("CONFIG", "MOBILE_API", "TOTP_KEY", "IS_ADDON", "_get_driver", "_hard_kill_service")
+CONFIG = MOBILE_API = TOTP_KEY = IS_ADDON = _get_driver = _hard_kill_service = None
 
 
 def init(**deps) -> None:
@@ -141,6 +142,24 @@ def _probe_dziennik_session(domain: str, city: str, city_cookies: dict) -> bool:
 
 
 VUL_PKL      = "/data/vul.pkl"
+
+
+def _write_private_json(path: str, data: dict) -> None:
+    """Zapis atomowy z prawami 0600 (jak hebe.Device.save): plik ma ciasteczka
+    sesji. Przerwany zapis nie zostawia uciętego pliku."""
+    fd, tmp = tempfile.mkstemp(prefix=".vul-", dir=os.path.dirname(path) or ".")  # mkstemp: 0600
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def _totp(key: bytes, t: float | None = None) -> str:
@@ -406,6 +425,46 @@ def _current_period(okresy: list, now: datetime | None = None):
     return curr_p
 
 
+# Zrzut ekranu przy błędzie logowania (widać na nim e-mail konta). Nigdy w
+# /config/www (to /local/, dostępne bez logowania do HA): dodatek - /config/vultron
+# (Samba, File editor), Docker - /data/zrzuty (./data na hoście). Prawa 0600.
+PUBLIC_SCREENSHOT_DIR = "/config/www/vultron"
+
+
+def _screenshot_dir() -> str:
+    return "/config/vultron" if IS_ADDON else "/data/zrzuty"
+
+
+def _remove_screenshots(directory: str) -> None:
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return
+    for old in names:
+        if old.startswith("vultron_auth_error") and old.endswith(".png"):
+            try:
+                os.remove(os.path.join(directory, old))
+            except OSError as e:
+                logger.debug("[AUTH] Nie usunięto starego zrzutu %s: %s", old, e)
+
+
+def _save_error_screenshot(driver) -> str:
+    """Ścieżka zrzutu do logu. Błąd zrzutu nie może podmienić wyjątku wołającego
+    (np. LoginRejected), więc nie rzuca."""
+    try:
+        err_dir = _screenshot_dir()
+        os.makedirs(err_dir, mode=0o700, exist_ok=True)
+        _remove_screenshots(err_dir)
+        err_path = os.path.join(err_dir, f"vultron_auth_error_{secrets.token_urlsafe(16)}.png")
+        if not driver.save_screenshot(err_path):
+            return "(nie udało się zapisać zrzutu)"
+        os.chmod(err_path, 0o600)
+        return err_path
+    except Exception as e:
+        logger.debug("[AUTH] Zrzut ekranu nieudany: %s", e)
+        return "(nie udało się zapisać zrzutu)"
+
+
 def run_diary_auth() -> tuple[list | None, list | None, list | None]:
     driver = None
     session = httpx.Client(timeout=15)
@@ -413,6 +472,7 @@ def run_diary_auth() -> tuple[list | None, list | None, list | None]:
     try:
         # Chromium działa headless (_get_driver), więc serwer X nie jest potrzebny.
         _log_available_memory("przed Selenium")
+        _remove_screenshots(PUBLIC_SCREENSHOT_DIR)   # zrzuty starszych wersji z publicznego /local/
         driver = _get_driver()
         try:
             wait = WebDriverWait(driver, 25)
@@ -538,28 +598,6 @@ def run_diary_auth() -> tuple[list | None, list | None, list | None]:
                     )
                     raise
 
-            def _save_error_screenshot() -> str:
-                # /local/ jest dostępne bez logowania, więc nazwa jest losowa
-                # (podana tylko w logu), a poprzednie zrzuty są usuwane.
-                # Błąd zrzutu nie może podmienić wyjątku wołającego (np. LoginRejected).
-                try:
-                    err_dir = "/config/www/vultron"
-                    os.makedirs(err_dir, exist_ok=True)
-                    for old in os.listdir(err_dir):
-                        if old.startswith("vultron_auth_error") and old.endswith(".png"):
-                            try:
-                                os.remove(os.path.join(err_dir, old))
-                            except OSError as e:
-                                logger.debug("[AUTH] Nie usunięto starego zrzutu %s: %s", old, e)
-                    err_name = f"vultron_auth_error_{secrets.token_urlsafe(16)}.png"
-                    err_path = os.path.join(err_dir, err_name)
-                    if not driver.save_screenshot(err_path):
-                        return "(nie udało się zapisać zrzutu)"
-                    return f"{err_path} (w przeglądarce: /local/vultron/{err_name})"
-                except Exception as e:
-                    logger.debug("[AUTH] Zrzut ekranu nieudany: %s", e)
-                    return "(nie udało się zapisać zrzutu)"
-
             # Wpisanie loginu (tylko jeśli formularz jest widoczny)
             credentials_sent = False
             if "UserName" in driver.page_source:
@@ -574,7 +612,7 @@ def run_diary_auth() -> tuple[list | None, list | None, list | None]:
                 try:
                     password_field = wait.until(EC.element_to_be_clickable((By.ID, "Password")))
                 except TimeoutException:
-                    err_path = _save_error_screenshot()
+                    err_path = _save_error_screenshot(driver)
                     logger.error("[AUTH] Po wpisaniu loginu nie pojawiło się pole hasła. Zrzut ekranu: %s", err_path)
                     raise
                 password_field.send_keys(CONFIG.get("password", "") + Keys.ENTER)
@@ -615,7 +653,7 @@ def run_diary_auth() -> tuple[list | None, list | None, list | None]:
                 try:
                     WebDriverWait(driver, LOGIN_REJECTED_WAIT).until(lambda d: not _on_login_form(d))
                 except TimeoutException:
-                    err_path = _save_error_screenshot()
+                    err_path = _save_error_screenshot(driver)
                     logger.error("[AUTH] Logowanie odrzucone - po wysłaniu hasła nadal widać formularz "
                                  "logowania (złe dane albo weryfikacja). Zrzut ekranu: %s", err_path)
                     raise LoginRejected("Logowanie odrzucone przez eduVULCAN") from None
@@ -629,7 +667,7 @@ def run_diary_auth() -> tuple[list | None, list | None, list | None]:
             logger.info("[AUTH] Wykryta wersja strony wyboru profilu: %s", detected_version)
 
             if not diary_links:
-                err_path = _save_error_screenshot()
+                err_path = _save_error_screenshot(driver)
                 logger.error(
                     "[AUTH] Nie znaleziono kafelka 'Dziennik' - żaden ze znanych wariantów "
                     "strony (nowa/stara/historyczna) nie pasował. Zrzut ekranu zapisano w: %s",
@@ -700,6 +738,11 @@ def run_diary_auth() -> tuple[list | None, list | None, list | None]:
                                  "- ponowię w następnym cyklu.")
                     logger.debug("[AUTH] Surowa odpowiedź: %s", context_raw[:500])
                     raise RuntimeError("Niepoprawna odpowiedź /api/Context") from e
+                uczniowie = context.get("uczniowie") if isinstance(context, dict) else None
+                if not isinstance(uczniowie, list):
+                    # Jak nie-JSON: błąd przejściowy, ponowienie w następnym cyklu.
+                    logger.error("[AUTH] /api/Context bez listy uczniów - ponowię w następnym cyklu.")
+                    raise RuntimeError("Niepoprawna odpowiedź /api/Context")
 
                 city_snapshot = {c["name"]: c["value"] for c in driver.get_cookies()}
 
@@ -710,16 +753,20 @@ def run_diary_auth() -> tuple[list | None, list | None, list | None]:
 
                 session.cookies.update(_session_cookies(city_snapshot, domain))
 
-                for u in context.get("uczniowie", []):
+                for u in uczniowie:
+                    if not isinstance(u, dict):
+                        logger.warning("[AUTH] Pominięto wpis ucznia w nieoczekiwanym formacie (%s).",
+                                       type(u).__name__)
+                        continue
                     key = u.get("key")
                     student_slug = slugify(u.get("uczen", ""))
                     if student_slug in seen_slugs:
                         logger.warning(
-                            "[AUTH] Pomijam ucznia '%s' (slug=%s, key=%s) - identyczny slug już "
+                            "[AUTH] Pomijam ucznia '%s' (slug=%s) - identyczny slug już "
                             "zarejestrowany w tym cyklu. Jeśli to DWOJE RÓŻNYCH dzieci o takim "
                             "samym imieniu i nazwisku, drugie z nich zostanie całkowicie "
                             "pominięte (plan/oceny/frekwencja) - skontaktuj się z autorem dodatku.",
-                            u.get("uczen", ""), student_slug, key,
+                            u.get("uczen", ""), student_slug,
                         )
                         continue
                     seen_slugs.add(student_slug)
@@ -753,7 +800,11 @@ def run_diary_auth() -> tuple[list | None, list | None, list | None]:
                         logger.warning("Brak okresów dla: %s", u.get("uczen"))
                         continue
 
-                    okresy = res.json()
+                    # Zła odpowiedź jednego ucznia pomija tylko jego, nie całe logowanie.
+                    try:
+                        okresy = res.json()
+                    except ValueError:
+                        okresy = None
                     if not isinstance(okresy, list) or not okresy:
                         logger.warning("Nieoczekiwany format okresów dla: %s", u.get("uczen"))
                         continue
@@ -780,15 +831,14 @@ def run_diary_auth() -> tuple[list | None, list | None, list | None]:
             # 2FA: /api/ap przed 2FA odsyła na ekran kodu.
             if MOBILE_API:
                 _mobile_api_probe(driver)
-            with open(VUL_PKL, "w", encoding="utf-8") as f:
-                # "saved_at" (UTC) pozwala _try_reuse_cached_session ocenić wiek
-                # cache; mtime pliku psuje np. przywracanie kopii zapasowej.
-                json.dump({
-                    "saved_at": datetime.now(timezone.utc).isoformat(),
-                    "cookies": cookies,
-                    "students": students,
-                    "przedszkolaki": przedszkolaki,
-                }, f, ensure_ascii=False)
+            # "saved_at" (UTC) pozwala _try_reuse_cached_session ocenić wiek
+            # cache; mtime pliku psuje np. przywracanie kopii zapasowej.
+            _write_private_json(VUL_PKL, {
+                "saved_at": datetime.now(timezone.utc).isoformat(),
+                "cookies": cookies,
+                "students": students,
+                "przedszkolaki": przedszkolaki,
+            })
 
             logger.info("[AUTH] Szkoła uczniów: %d", len(students))
             logger.info("[AUTH] Przedszkolaków: %d", len(przedszkolaki))

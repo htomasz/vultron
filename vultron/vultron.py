@@ -136,7 +136,21 @@ async def _in_source(source: str, coro):
 _fmt = _SourceFormatter("[%(asctime)s] [%(levelname)s] %(message)s", "%Y-%m-%d %H:%M:%S")
 _ch  = logging.StreamHandler(sys.stdout)
 _ch.setFormatter(_fmt)
-_fh  = logging.handlers.RotatingFileHandler("/data/vultron.log", maxBytes=1_048_576, backupCount=5)
+class _PrivateRotatingFileHandler(logging.handlers.RotatingFileHandler):
+    """Log ma dane dzieci: plik 0600, także po rotacji i ze starszej wersji."""
+    def _open(self):
+        fd = os.open(self.baseFilename, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        os.fchmod(fd, 0o600)
+        return open(fd, self.mode, encoding=self.encoding, errors=self.errors)
+
+    def doRollover(self):
+        super().doRollover()
+        for i in range(1, self.backupCount + 1):
+            with contextlib.suppress(FileNotFoundError):
+                os.chmod(f"{self.baseFilename}.{i}", 0o600)
+
+
+_fh  = _PrivateRotatingFileHandler("/data/vultron.log", maxBytes=1_048_576, backupCount=5)
 _fh.setFormatter(_fmt)
 logger.addHandler(_ch)
 logger.addHandler(_fh)
@@ -782,6 +796,11 @@ _DB_DDL =[
 ]
 
 def db_connect() -> sqlite3.Connection:
+    # Baza ma dane dzieci: 0600. SQLite nadaje -wal/-shm prawa pliku bazy.
+    os.close(os.open(DB_PATH, os.O_RDWR | os.O_CREAT, 0o600))
+    for suffix in ("", "-wal", "-shm"):
+        with contextlib.suppress(FileNotFoundError):
+            os.chmod(DB_PATH + suffix, 0o600)
     conn = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=30.0)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA synchronous=NORMAL")
@@ -1139,7 +1158,7 @@ def _edu_bind() -> None:
                        HA_HEADERS=HA_HEADERS)
     edu_school.init(publish_sensor=publish_sensor, db_connect=db_connect, db_lock=db_lock,
                     HA_URL=HA_URL, HA_HEADERS=HA_HEADERS, CALENDAR_ENTITY=CALENDAR_ENTITY)
-    edu_auth.init(CONFIG=CONFIG, MOBILE_API=MOBILE_API, TOTP_KEY=TOTP_KEY, _get_driver=_get_driver,
+    edu_auth.init(CONFIG=CONFIG, MOBILE_API=MOBILE_API, TOTP_KEY=TOTP_KEY, IS_ADDON=IS_ADDON, _get_driver=_get_driver,
                   _hard_kill_service=_hard_kill_service)
     edu_loop.init(publish_sensor=publish_sensor, db_connect=db_connect, db_lock=db_lock,
                   db_lock_thread=db_lock_thread, _cache_conn_lock=_cache_conn_lock, HA_HEADERS=HA_HEADERS,

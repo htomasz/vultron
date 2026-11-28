@@ -133,7 +133,6 @@ def _fetch_przedszkole_wiadomosci(s: dict) -> None:
         inbox_url = f"https://wiadomosci.{domain}/{city}/api/Odebrane"
         inbox_params = {"idLastWiadomosc": 0, "pageSize": 50}
 
-    conn = None
     try:
         try:
             res = session.get(inbox_url, params=inbox_params)
@@ -242,15 +241,11 @@ def _fetch_przedszkole_wiadomosci(s: dict) -> None:
 
     finally:
         session.close()
-        if conn is not None:
-            conn.close()
 
 
 def run_messages_sync(students_list: list, session_factory=None) -> None:
     """Wiadomości uczniów. session_factory: zamiast sesji stron WWW (np. most
     API mobilnego z hebe_web) - reszta, z zapisem do bazy i encjami, bez zmian."""
-    conn = None
-
     def _fetch_inbox(session: httpx.Client, domain: str, city: str, gk: str, uczen: str) -> list | None:
         url = f"https://wiadomosci.{domain}/{city}/api/OdebraneSkrzynka"
         params = {"globalKeySkrzynka": gk, "idLastWiadomosc": 0, "pageSize": 50}
@@ -406,12 +401,6 @@ def run_messages_sync(students_list: list, session_factory=None) -> None:
 
     except Exception as e:
         logger.error("[MESS] Błąd krytyczny: %s", e, exc_info=True)
-    finally:
-        if conn is not None:
-            try:
-                conn.close()
-            except Exception as e:
-                logger.debug("[MESS] błąd zamykania bazy: %s", e)
 # ────────────────────────────────────────────────
 # WIADOMOŚCI NA ŻĄDANIE KARTY (input_text → Vultron → sensor)
 # Karta wpisuje żądanie do input_text.vultron_zadanie, Vultron słucha zmian

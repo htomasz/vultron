@@ -201,6 +201,8 @@ def _retention_due() -> bool:
             last_run = datetime.fromisoformat(f.read().strip())
     except Exception:
         return True  # brak znacznika = jeszcze nigdy nie uruchomiono na tym wolumenie
+    if last_run.tzinfo is None:   # ręcznie edytowany plik: bez tego TypeError zatrzymałby pętlę
+        last_run = last_run.replace(tzinfo=timezone.utc)
     return (datetime.now(timezone.utc) - last_run) > timedelta(hours=RETENTION_CHECK_INTERVAL_HOURS)
 
 

@@ -102,3 +102,16 @@ def test_failed_logins_back_off(v, monkeypatch, loop_env, caplog):
     assert loop_env["waits"] == 6 + (60 + edu_loop.AUTH_BACKOFF_STEP_SECONDS) // 10
     assert "2 nieudanych logowań z rzędu - wydłużam przerwę o 10 min" in caplog.text
     assert loop_env["status"] == ["error", "error", "error"]
+
+
+@pytest.mark.parametrize("marker, due", [
+    ("2020-01-01T00:00:00+00:00", True),
+    ("2020-01-01T00:00:00", True),          # bez strefy (ręcznie edytowany plik): wcześniej TypeError
+    ("śmieci", True),
+    ("2999-01-01T00:00:00+00:00", False),
+])
+def test_retention_due_never_raises(monkeypatch, tmp_path, marker, due):
+    path = tmp_path / "marker"
+    path.write_text(marker, encoding="utf-8")
+    monkeypatch.setattr(edu_loop, "RETENTION_MARKER_PATH", str(path))
+    assert edu_loop._retention_due() is due

@@ -10,6 +10,9 @@ services:
     container_name: vultron
     restart: unless-stopped
     mem_limit: 2g
+    # Proces w kontenerze nie podniesie sobie uprawnień (setuid itp.).
+    security_opt:
+      - no-new-privileges:true
 
     networks:
       - ha-net
