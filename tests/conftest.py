@@ -53,6 +53,15 @@ EDU_FETCH_MODULES = ("edu_preschool", "edu_school", "edu_messages", "edu_auth", 
 EDU_MODULES = EDU_FETCH_MODULES
 
 
+@pytest.fixture(autouse=True)
+def _fresh_timetable_details():
+    """Pamięć szczegółów terminarza (edu_school) od zera w każdym teście."""
+    import edu_school
+    edu_school._timetable_details.clear()
+    yield
+    edu_school._timetable_details.clear()
+
+
 def patch_edu(monkeypatch, v, name, value):
     """monkeypatch.setattr na vultron.py i na każdym module edu_*, który ma tę nazwę."""
     targets = [m for m in (v, *(sys.modules[n] for n in EDU_MODULES)) if hasattr(m, name)]

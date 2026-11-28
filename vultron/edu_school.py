@@ -9,6 +9,7 @@ import hashlib
 import json
 import logging
 import re
+import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -513,6 +514,14 @@ async def _fetch_schedule(client: httpx.AsyncClient, ha: httpx.AsyncClient,
                                         f"Plan {suf}: {name}", {"lekcje": proc, "dni_wolne": proc_fd}))
     await asyncio.gather(*tasks)
 
+# Szczegóły terminarza tylko dla nowych lub zmienionych wpisów (faza 5). Pamięć
+# procesu, bez zmiany schematu bazy; restart = wszystko od nowa. Zmiana samego
+# opisu w Vulcanie (bez zmiany wpisu na liście) jest widoczna najpóźniej po tym czasie.
+TIMETABLE_DETAILS_MAX_AGE = 6 * 3600
+_clock = time.monotonic
+_timetable_details: dict[tuple[str, str], tuple[str, float, dict]] = {}   # (slug, id) → (podpis, czas, szczegóły)
+
+
 async def _fetch_timetable(client: httpx.AsyncClient, ha: httpx.AsyncClient,
                            base: str, s: dict) -> None:
     slug, key, name = s["slug"], s["key"], s["uczen"]
@@ -542,15 +551,23 @@ async def _fetch_timetable(client: httpx.AsyncClient, ha: httpx.AsyncClient,
 
         dj = {}
         szczegoly = False
-        try:
-            dr = await client.get(f"{base}/api/{ep}", params={"key": key, "id": item_id})
-            if dr.status_code == 200:
-                d = _json(dr, "szczegóły terminarza", name)
-                if isinstance(d, dict):
-                    dj = d
-                    szczegoly = True
-        except httpx.RequestError as exc:
-            logger.warning("[%s] błąd szczegółów terminarza %s: %s", name, item_id, exc)
+        ck = (slug, str(item_id))
+        podpis = hashlib.sha256(json.dumps(item, sort_keys=True, ensure_ascii=False, default=str)
+                                .encode("utf-8")).hexdigest()
+        cached = _timetable_details.get(ck)
+        if cached and cached[0] == podpis and _clock() - cached[1] < TIMETABLE_DETAILS_MAX_AGE:
+            dj, szczegoly = cached[2], True
+        else:
+            try:
+                dr = await client.get(f"{base}/api/{ep}", params={"key": key, "id": item_id})
+                if dr.status_code == 200:
+                    d = _json(dr, "szczegóły terminarza", name)
+                    if isinstance(d, dict):
+                        dj = d
+                        szczegoly = True
+                        _timetable_details[ck] = (podpis, _clock(), d)
+            except httpx.RequestError as exc:
+                logger.warning("[%s] błąd szczegółów terminarza %s: %s", name, item_id, exc)
 
         data_str = _txt(dj.get("data") or item.get("data"))
         termin_str = _txt(dj.get("terminOdpowiedzi") or item.get("terminOdpowiedzi"))
@@ -582,6 +599,10 @@ async def _fetch_timetable(client: httpx.AsyncClient, ha: httpx.AsyncClient,
     detail_results = await asyncio.gather(
         *[_detail(i) for i in items], return_exceptions=True
     )
+    # Wpisy, których nie ma już na liście, wypadają z pamięci szczegółów.
+    obecne = {(slug, str(i.get("id"))) for i in items}
+    for ck in [k for k in _timetable_details if k[0] == slug and k not in obecne]:
+        del _timetable_details[ck]
     rows_to_insert: list[tuple] = []
     # Bez szczegółów (błąd sieci, odpowiedź inna niż 200) mamy tylko dane z listy,
     # często bez opisu. Taki wiersz zapisujemy tylko dla nowego wpisu - istniejący

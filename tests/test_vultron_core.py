@@ -328,15 +328,24 @@ def _timetable_run(v, published, details):
     return published["sensor.vultron_terminarz_jan"][1]["lista"]
 
 
-def test_timetable_detail_error_keeps_saved_entry(v, published):
+def test_timetable_detail_error_keeps_saved_entry(v, published, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(edu_school, "_clock", lambda: now[0])
     ok = {"opis": "Dział 3: Ruch", "przedmiotNazwa": "Fizyka", "nauczycielImieNazwisko": "Anna Nowak"}
     assert [w["opis"] for w in _timetable_run(v, published, ok)] == ["Dział 3: Ruch"]
-    # Odpowiedź inna niż 200 i błąd sieci: wpis zostaje z pełnym opisem.
-    assert [w["opis"] for w in _timetable_run(v, published, _Res({}, 500))] == ["Dział 3: Ruch"]
-    assert [w["opis"] for w in _timetable_run(v, published, _Raise())] == ["Dział 3: Ruch"]
-    # Szczegóły znów działają i nauczyciel zmienił opis: zmiana trafia do encji.
+    # Odpowiedź inna niż 200 i błąd sieci (np. po restarcie, pusta pamięć szczegółów):
+    # wpis zostaje z pełnym opisem z bazy.
+    for err in (_Res({}, 500), _Raise()):
+        edu_school._timetable_details.clear()
+        assert [w["opis"] for w in _timetable_run(v, published, err)] == ["Dział 3: Ruch"]
+    # Szczegóły znów działają, nauczyciel zmienił sam opis (lista bez zmian):
+    # zmiana trafia do encji najpóźniej po TIMETABLE_DETAILS_MAX_AGE (faza 5).
     ok2 = dict(ok, opis="Dział 3 i 4")
-    assert [w["opis"] for w in _timetable_run(v, published, ok2)] == ["Dział 3 i 4"]
+    assert [w["opis"] for w in _timetable_run(v, published, ok2)] == ["Dział 3 i 4"]   # pamięć pusta po błędach
+    ok3 = dict(ok, opis="Dział 5")
+    assert [w["opis"] for w in _timetable_run(v, published, ok3)] == ["Dział 3 i 4"]   # w pamięci < 6 h
+    now[0] += edu_school.TIMETABLE_DETAILS_MAX_AGE
+    assert [w["opis"] for w in _timetable_run(v, published, ok3)] == ["Dział 5"]
 
 
 def test_timetable_new_entry_without_details_still_listed(v, published):
