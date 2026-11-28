@@ -12,6 +12,9 @@ from pathlib import Path
 import pytest
 
 SRC = Path(__file__).resolve().parents[1] / "vultron" / "vultron.py"
+# Jak `python vultron.py`: katalog skryptu w sys.path, też dla `import edu_*` w testach.
+if str(SRC.parent) not in sys.path:
+    sys.path.insert(0, str(SRC.parent))
 
 
 @pytest.fixture(scope="module")
@@ -43,16 +46,27 @@ def v():
     return mod
 
 
-# Moduły z przeniesionymi fetcherami: mają własne `datetime` i `publish_sensor`.
-EDU_FETCH_MODULES = ("edu_preschool", "edu_school")
+# Moduły z kodem przeniesionym z vultron.py (faza 4). Każdy ma własne nazwy
+# (datetime, publish_sensor, funkcje importowane), więc podmiana tylko w
+# vultron.py ich nie dotyczy. EDU_FETCH_MODULES: moduły z init()/_DEPS.
+EDU_FETCH_MODULES = ("edu_preschool", "edu_school", "edu_messages")
+EDU_MODULES = (*EDU_FETCH_MODULES, "edu_auth")
 
 
 def patch_edu(monkeypatch, v, name, value):
-    """monkeypatch.setattr na vultron.py i na modułach edu_* z fetcherami."""
-    monkeypatch.setattr(v, name, value)
-    for mod in EDU_FETCH_MODULES:
-        if hasattr(sys.modules[mod], name):
-            monkeypatch.setattr(sys.modules[mod], name, value)
+    """monkeypatch.setattr na vultron.py i na każdym module edu_*, który ma tę nazwę."""
+    targets = [m for m in (v, *(sys.modules[n] for n in EDU_MODULES)) if hasattr(m, name)]
+    assert targets, f"nigdzie nie ma {name}"
+    for mod in targets:
+        monkeypatch.setattr(mod, name, value)
+
+
+def edu_attr(v, name):
+    """Funkcja z vultron.py albo z modułu edu_*, do którego trafiła."""
+    for mod in (v, *(sys.modules[n] for n in EDU_MODULES)):
+        if hasattr(mod, name):
+            return getattr(mod, name)
+    raise AttributeError(name)
 
 
 @pytest.fixture

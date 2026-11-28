@@ -2,6 +2,7 @@
 
 Bez `import vultron`: publish_sensor, db_connect i db_lock daje init(),
 wołane przez vultron._edu_bind() w części eduVULCAN main_loop (poza ścieżką GPE).
+HA_HEADERS czyta też GPE, więc zostaje w vultron.py.
 """
 import asyncio
 import json
@@ -11,14 +12,16 @@ from datetime import datetime, timedelta
 import httpx
 
 from edu_api import _dicts
+from edu_auth import _session_cookies
 from edu_db import _delete_missing, db_session
+from edu_messages import _fetch_przedszkole_wiadomosci
 from edu_util import _min_api_date, _safe_float, _safe_int, _txt, _zebrania_attrs
 
 logger = logging.getLogger("Vultron")
 
 # Ustawiane przez init(); do tego czasu fetchery nie działają.
-_DEPS = ("publish_sensor", "db_connect", "db_lock")
-publish_sensor = db_connect = db_lock = None
+_DEPS = ("publish_sensor", "db_connect", "db_lock", "HA_HEADERS")
+publish_sensor = db_connect = db_lock = HA_HEADERS = None
 
 
 def init(**deps) -> None:
@@ -732,3 +735,53 @@ async def _fetch_przedszkole_obecnosc(client: httpx.AsyncClient, ha: httpx.Async
     await publish_sensor(ha, f"sensor.vultron_przedszkole_obecnosc_{slug}", stan,
                          f"Obecność (przedszkole): {name}",
                          {"historia": historia, "miesiac": miesiac_wpisy, "icon": "mdi:home-account"})
+
+
+# ────────────────────────────────────────────────
+# PRZEDSZKOLE – synchronizacja danych
+# Osobna od sync_diary_data (przedszkolaki mają własne fetchery, tabele, sensory
+# i karty). Pętla jak w sync_diary_data, bez wykrywania kolizji imion.
+# ────────────────────────────────────────────────
+
+async def sync_przedszkole_data(przedszkolaki: list, cookies: list) -> None:
+    fallback_cookies = {c["name"]: c["value"] for c in cookies}
+
+    async with httpx.AsyncClient(headers=HA_HEADERS, timeout=15) as ha:
+        for s in przedszkolaki:
+            logger.info("=== Synchronizacja (przedszkole): %s ===", s["uczen"])
+            base = f"https://uczen.{s.get('domain') or 'eduvulcan.pl'}/{s['city']}"
+            student_cookies = _session_cookies(s.get("city_cookies") or fallback_cookies,
+                                               s.get("domain") or "eduvulcan.pl")
+            async with httpx.AsyncClient(cookies=student_cookies, timeout=20) as client:
+
+                # Wymuszenie kontekstu miasta - jak w sync_diary_data.
+                try:
+                    await client.get(base)
+                    await client.get(f"{base}/api/Context")
+                except httpx.HTTPError as e:
+                    logger.warning("Błąd przy odświeżaniu kontekstu (przedszkole): %s", e)
+
+                results = await asyncio.gather(
+                    _fetch_przedszkole_plan(client, ha, base, s),
+                    _fetch_przedszkole_jadlospis(client, ha, base, s),
+                    _fetch_przedszkole_obecnosc(client, ha, base, s),
+                    _fetch_przedszkole_zebrania(client, ha, base, s),
+                    _fetch_przedszkole_oplaty(client, ha, base, s),
+                    _fetch_przedszkole_informacje(client, ha, base, s),
+                    _fetch_przedszkole_nauczyciele(client, ha, base, s),
+                    return_exceptions=True,
+                )
+            # Kolejność nazw = kolejność fetcherów w gather powyżej.
+            section_names = ("plan", "jadlospis", "obecnosc", "zebrania",
+                             "oplaty", "informacje", "nauczyciele")
+            for section, r in zip(section_names, results):
+                if isinstance(r, Exception):
+                    logger.error("Sekcja %s błąd dla %s (przedszkole): %s", section, s["uczen"], r, exc_info=r)
+
+            # Funkcja synchroniczna (httpx.Client) - poza gather, w osobnym wątku.
+            try:
+                await asyncio.to_thread(_fetch_przedszkole_wiadomosci, s)
+            except Exception as e:
+                logger.error("Błąd wiadomości dla %s (przedszkole): %s", s["uczen"], e, exc_info=True)
+
+            logger.info("=== Zakończono (przedszkole): %s ===", s["uczen"])

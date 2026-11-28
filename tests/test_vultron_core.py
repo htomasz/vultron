@@ -18,6 +18,12 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
+import edu_auth
+import edu_messages
+import edu_preschool
+import edu_util
+from conftest import patch_edu
+
 SRC = Path(__file__).resolve().parents[1] / "vultron" / "vultron.py"
 
 
@@ -93,15 +99,15 @@ def test_clean_text(eu):
 
 
 def test_clean_html_text_and_unsafe_links(v):
-    out = v.clean_html("<p>Pierwszy</p><p>Drugi</p>")
+    out = edu_util.clean_html("<p>Pierwszy</p><p>Drugi</p>")
     assert "Pierwszy" in out and "Drugi" in out and "\n" in out
-    out = v.clean_html('<a href="javascript:alert(1)">klik</a> <img src="data:image/png;base64,AAA">')
+    out = edu_util.clean_html('<a href="javascript:alert(1)">klik</a> <img src="data:image/png;base64,AAA">')
     assert "klik" in out
     assert "javascript:" not in out and "data:" not in out
-    out = v.clean_html('<a href="https://example.com/x">link</a>')
+    out = edu_util.clean_html('<a href="https://example.com/x">link</a>')
     assert "https://example.com/x" in out
-    assert v.clean_html("") == "Brak opisu"
-    assert v.clean_html("<p> </p>") == "Brak opisu"
+    assert edu_util.clean_html("") == "Brak opisu"
+    assert edu_util.clean_html("<p> </p>") == "Brak opisu"
 
 
 # ── limity rozmiaru atrybutów HA ───────────────────────────────────────────
@@ -137,7 +143,7 @@ def _headers(msgs):
 
 def test_fit_messages_small_inbox_unchanged(v):
     msgs = _msgs(2)
-    kept, cut = v._fit_messages(json.loads(json.dumps(msgs)))
+    kept, cut = edu_util._fit_messages(json.loads(json.dumps(msgs)))
     assert kept == msgs and cut == 0
 
 
@@ -260,7 +266,7 @@ def test_preschool_plan_null_hours_skip_only_that_entry(v, published):
     zajecia = [{"data": day, "godzinaOd": None, "godzinaDo": None, "przedmiot": "Zły"},
                {"data": day, "godzinaOd": day[:11] + "08:00:00", "godzinaDo": day[:11] + "09:00:00",
                 "przedmiot": "Rytmika", "prowadzacy": "N"}]
-    asyncio.run(v._fetch_przedszkole_plan(_Client({"/api/PlanZajec": zajecia}), None, "https://x", STUDENT))
+    asyncio.run(edu_preschool._fetch_przedszkole_plan(_Client({"/api/PlanZajec": zajecia}), None, "https://x", STUDENT))
     _, attrs = published["sensor.vultron_przedszkole_plan_jan_curr"]
     assert [z["z"] for z in attrs["zajecia"]] == ["Rytmika"]
 
@@ -278,7 +284,7 @@ def test_menu_without_preschool_diet_is_logged(v, published, caplog):
     day = _today_iso() + "T00:00:00"
     menu = [{"id": 1, "data": day, "dieta": "Dzieci szkoła", "posilki": [{"nazwa": "Obiad"}]}]
     with caplog.at_level("INFO", logger=v.logger.name):
-        asyncio.run(v._fetch_przedszkole_jadlospis(_Client({"/api/Jadlospis": menu}), None, "https://x", STUDENT))
+        asyncio.run(edu_preschool._fetch_przedszkole_jadlospis(_Client({"/api/Jadlospis": menu}), None, "https://x", STUDENT))
     assert "dzieci szkoła" in caplog.text
     state, attrs = published["sensor.vultron_przedszkole_jadlospis_jan"]
     assert state == 0 and attrs["dni"] == {}
@@ -289,7 +295,7 @@ def test_menu_with_preschool_diet_not_logged(v, published, caplog):
     menu = [{"id": 1, "data": day, "dieta": "Dzieci przedszkole", "posilki": [{"nazwa": "Obiad"}]},
             {"id": 2, "data": day, "dieta": "Dzieci szkoła", "posilki": [{"nazwa": "Obiad2"}]}]
     with caplog.at_level("INFO", logger=v.logger.name):
-        asyncio.run(v._fetch_przedszkole_jadlospis(_Client({"/api/Jadlospis": menu}), None, "https://x", STUDENT))
+        asyncio.run(edu_preschool._fetch_przedszkole_jadlospis(_Client({"/api/Jadlospis": menu}), None, "https://x", STUDENT))
     assert "żadna dieta" not in caplog.text
     state, attrs = published["sensor.vultron_przedszkole_jadlospis_jan"]
     assert state == 1 and [p["nazwa"] for p in attrs["dni"][_today_iso()]] == ["Obiad"]
@@ -687,7 +693,7 @@ def test_mobile_messages_through_web_sync(v, db, monkeypatch):
              "Sender": {"Name": "Nowak Anna"}, "Content": "<p>Treść</p>"}]
     hebe_web, bridge, s = _mobile_bridge(v, monkeypatch, {"mobile/messages/received/byBox": msgs})
     sent = {}
-    monkeypatch.setattr(v, "publish_sensor_sync", lambda e, st, n, a: sent.update({e: (st, a)}))
+    patch_edu(monkeypatch, v, "publish_sensor_sync", lambda e, st, n, a: sent.update({e: (st, a)}))
     v.run_messages_sync([s], lambda: hebe_web.MessagesBridgeSession({"box-1": bridge}))
     assert db.execute("SELECT key, nadawca, temat, tresc, przeczytana FROM messages").fetchall() == [
         ("m-1", "Nowak Anna", "T", "<p>Treść</p>", 0)]
@@ -714,7 +720,7 @@ def test_mobile_cycle_end_to_end(v, published, db, monkeypatch, caplog):
     monkeypatch.setattr(v, "_mobile_web_refresh_at", v.time.monotonic())   # przeglądarka już była dziś
     monkeypatch.setattr(v, "_mobile_web_had_session", None)
     sent = {}
-    monkeypatch.setattr(v, "publish_sensor_sync", lambda e, st, n, a: sent.update({e: st}))
+    patch_edu(monkeypatch, v, "publish_sensor_sync", lambda e, st, n, a: sent.update({e: st}))
     with caplog.at_level("INFO", logger=v.logger.name):
         assert asyncio.run(v._mobile_cycle(None)) == "ok"
     assert published["sensor.vultron_uwagi_jan_kowalski"][0] == 1
@@ -1252,7 +1258,7 @@ def kanal(v, db, monkeypatch):
                 "Bal", "Stroje na piątek", 0))
     db.commit()
     sent = []
-    monkeypatch.setattr(v, "publish_sensor_sync",
+    patch_edu(monkeypatch, v, "publish_sensor_sync",
                         lambda e, st, n, a: sent.append((e, st, n, a)))
     return sent
 
@@ -1264,64 +1270,64 @@ def kanal(v, db, monkeypatch):
     "otworz:" + "a" * 16 + ":12345678\n", "otworz:" + "a" * 16 + ":12345678;DROP",
 ])
 def test_parse_zadanie_rejects_bad_format(v, value):
-    assert v.parse_zadanie(value) is None
+    assert edu_messages.parse_zadanie(value) is None
 
 
 def test_parse_zadanie_accepts_open_and_status(v):
     mid = "0123456789abcdef"
-    assert v.parse_zadanie(f"otworz:{mid}:a1b2c3d4") == ("otworz", mid, "a1b2c3d4", None)
-    assert v.parse_zadanie(f"status:{mid}:0:a1b2c3d4") == ("status", mid, "a1b2c3d4", 0)
+    assert edu_messages.parse_zadanie(f"otworz:{mid}:a1b2c3d4") == ("otworz", mid, "a1b2c3d4", None)
+    assert edu_messages.parse_zadanie(f"status:{mid}:0:a1b2c3d4") == ("status", mid, "a1b2c3d4", 0)
 
 
 def test_message_list_has_hashed_id_not_raw_key(v, db):
     db.execute("INSERT INTO messages VALUES (?,?,?,?,?,?,?)",
                (_MSG_SZKOLA, "jan_kowalski", "2026-11-09T10:00:00", "A", "T", "x", 1))
-    unread, attrs = v._messages_sensor(db.cursor(), "messages", "jan_kowalski")
+    unread, attrs = edu_messages._messages_sensor(db.cursor(), "messages", "jan_kowalski")
     (msg,) = attrs["wiadomosci"]
-    assert msg["id"] == v.message_id(_MSG_SZKOLA) and len(msg["id"]) == 16
+    assert msg["id"] == edu_messages.message_id(_MSG_SZKOLA) and len(msg["id"]) == 16
     assert _MSG_SZKOLA not in json.dumps(attrs)
     assert unread == 0 and msg["tresc"] == "" and msg["przeczytana"] is True
 
 
 def test_open_read_message_from_local_db(v, kanal):
-    v.handle_zadanie(f"otworz:{v.message_id(_MSG_SZKOLA)}:a1b2c3d4")
+    edu_messages.handle_zadanie(f"otworz:{edu_messages.message_id(_MSG_SZKOLA)}:a1b2c3d4")
     ((entity, state, _, attrs),) = kanal
-    assert entity == "sensor.vultron_wiadomosc_otwarta" and state == v.message_id(_MSG_SZKOLA)
+    assert entity == "sensor.vultron_wiadomosc_otwarta" and state == edu_messages.message_id(_MSG_SZKOLA)
     assert attrs["nonce"] == "a1b2c3d4" and attrs["temat"] == "Wycieczka"
     assert "8:00" in attrs["tresc"] and "<p>" not in attrs["tresc"]
     assert attrs["przeczytana"] is True and "blad" not in attrs
 
 
 def test_open_kindergarten_message(v, kanal):
-    v.handle_zadanie(f"otworz:{v.message_id(_MSG_PRZEDSZKOLE)}:00000000")
+    edu_messages.handle_zadanie(f"otworz:{edu_messages.message_id(_MSG_PRZEDSZKOLE)}:00000000")
     ((_, _, _, attrs),) = kanal
     assert attrs["tresc"] == "Stroje na piątek" and attrs["przeczytana"] is False
 
 
 def test_open_unknown_id_answers_with_error(v, kanal):
-    v.handle_zadanie("otworz:" + "f" * 16 + ":12345678")
+    edu_messages.handle_zadanie("otworz:" + "f" * 16 + ":12345678")
     ((entity, _, _, attrs),) = kanal
     assert entity == "sensor.vultron_wiadomosc_otwarta"
     assert attrs == {"nonce": "12345678", "id": "f" * 16, "blad": "brak wiadomości"}
 
 
 def test_bad_request_publishes_nothing(v, kanal):
-    v.handle_zadanie("otworz:../../etc:12345678")
+    edu_messages.handle_zadanie("otworz:../../etc:12345678")
     assert kanal == []
 
 
 def test_open_long_body_fits_attribute_limit(v, db, kanal):
     db.execute("UPDATE messages SET tresc=? WHERE key=?", ("żółć " * 10000, _MSG_SZKOLA))
     db.commit()
-    v.handle_zadanie(f"otworz:{v.message_id(_MSG_SZKOLA)}:12345678")
+    edu_messages.handle_zadanie(f"otworz:{edu_messages.message_id(_MSG_SZKOLA)}:12345678")
     ((_, _, _, attrs),) = kanal
     assert len(json.dumps(attrs, ensure_ascii=False).encode("utf-8")) < 16384
     assert attrs["tresc"].endswith("...")
 
 
 def test_local_status_overrides_vulcan_and_survives_sync(v, db, kanal):
-    mid = v.message_id(_MSG_SZKOLA)
-    v.handle_zadanie(f"status:{mid}:0:12345678")
+    mid = edu_messages.message_id(_MSG_SZKOLA)
+    edu_messages.handle_zadanie(f"status:{mid}:0:12345678")
     ((entity, unread, _, attrs),) = kanal
     assert entity == "sensor.vultron_wiadomosci_jan_kowalski" and unread == 1
     assert attrs["wiadomosci"][0]["przeczytana"] is False
@@ -1329,7 +1335,7 @@ def test_local_status_overrides_vulcan_and_survives_sync(v, db, kanal):
     # Synchronizacja z eduVULCAN nadpisuje tylko messages.przeczytana, nie status lokalny.
     db.execute("UPDATE messages SET przeczytana=1 WHERE key=?", (_MSG_SZKOLA,))
     db.commit()
-    unread, _ = v._messages_sensor(db.cursor(), "messages", "jan_kowalski")
+    unread, _ = edu_messages._messages_sensor(db.cursor(), "messages", "jan_kowalski")
     assert unread == 1
     # Nic nie idzie do eduVULCAN: jedyna publikacja to sensor HA.
     assert [e for e, *_ in kanal] == ["sensor.vultron_wiadomosci_jan_kowalski"]
@@ -1340,20 +1346,20 @@ def test_status_change_keeps_friendly_name_from_cache(v, db, kanal):
                ("sensor.vultron_przedszkole_wiadomosci_jan_kowalski", "1",
                 json.dumps({"friendly_name": "Wiadomości (przedszkole): Jan Kowalski"})))
     db.commit()
-    v.handle_zadanie(f"status:{v.message_id(_MSG_PRZEDSZKOLE)}:1:12345678")
+    edu_messages.handle_zadanie(f"status:{edu_messages.message_id(_MSG_PRZEDSZKOLE)}:1:12345678")
     ((entity, unread, name, _),) = kanal
     assert entity == "sensor.vultron_przedszkole_wiadomosci_jan_kowalski" and unread == 0
     assert name == "Wiadomości (przedszkole): Jan Kowalski"
 
 
 def test_status_unknown_id_changes_nothing(v, db, kanal):
-    v.handle_zadanie("status:" + "f" * 16 + ":1:12345678")
+    edu_messages.handle_zadanie("status:" + "f" * 16 + ":1:12345678")
     assert kanal == []
     assert db.execute("SELECT COUNT(*) FROM wiadomosci_status").fetchone()[0] == 0
 
 
 def test_status_orphans_removed_with_message(v, db, kanal):
-    v.handle_zadanie(f"status:{v.message_id(_MSG_SZKOLA)}:0:12345678")
+    edu_messages.handle_zadanie(f"status:{edu_messages.message_id(_MSG_SZKOLA)}:0:12345678")
     db.execute("DELETE FROM messages WHERE key=?", (_MSG_SZKOLA,))
     for sql in v._STATUS_ORPHANS_SQL:
         db.execute(sql)
@@ -1369,7 +1375,7 @@ def test_status_orphans_removed_with_message(v, db, kanal):
     ({"type": "result", "success": True}, None),
 ])
 def test_zadanie_from_event_only_changes(v, msg, expected):
-    assert v._zadanie_from_event(msg) == expected
+    assert edu_messages._zadanie_from_event(msg) == expected
 
 
 class _FakeWS:
@@ -1406,14 +1412,14 @@ class _FakeWS:
 
 
 def _run_loop(v, monkeypatch, ws, helper_exists):
-    monkeypatch.setattr(v, "create_connection", lambda url, timeout: ws)
+    patch_edu(monkeypatch, v, "create_connection", lambda url, timeout: ws)
     monkeypatch.setattr(v.httpx, "get", lambda *a, **k: SimpleNamespace(
         status_code=200 if helper_exists else 404))
     handled = []
-    monkeypatch.setattr(v, "handle_zadanie", handled.append)
+    patch_edu(monkeypatch, v, "handle_zadanie", handled.append)
     v._kanal_stop.clear()
     try:
-        v._kanal_loop()
+        edu_messages._kanal_loop()
     finally:
         v._kanal_stop.clear()
     return handled
@@ -1529,7 +1535,7 @@ def test_get_same_site_follows_redirect_within_domain(v):
     routes = {"https://uczen.eduvulcan.pl/miasto/App": (302, "https://eduvulcan.pl/dostep"),
               "https://eduvulcan.pl/dostep": (302, "/koniec")}
     with _redirect_client(routes, seen) as client:
-        r = v._get_same_site(client, "https://uczen.eduvulcan.pl/miasto/App", "eduvulcan.pl")
+        r = edu_auth._get_same_site(client, "https://uczen.eduvulcan.pl/miasto/App", "eduvulcan.pl")
     assert r.status_code == 200
     assert seen == ["https://uczen.eduvulcan.pl/miasto/App", "https://eduvulcan.pl/dostep",
                     "https://eduvulcan.pl/koniec"]
@@ -1545,7 +1551,7 @@ def test_get_same_site_stops_at_foreign_redirect(v, location, caplog):
     seen = []
     routes = {"https://uczen.eduvulcan.pl/miasto/App": (302, location)}
     with caplog.at_level("WARNING", logger=v.logger.name), _redirect_client(routes, seen) as client:
-        r = v._get_same_site(client, "https://uczen.eduvulcan.pl/miasto/App", "eduvulcan.pl")
+        r = edu_auth._get_same_site(client, "https://uczen.eduvulcan.pl/miasto/App", "eduvulcan.pl")
     # 3xx wraca do wywołującego (nieważna sesja), obcy adres nie dostaje zapytania.
     assert r.status_code == 302 and seen == ["https://uczen.eduvulcan.pl/miasto/App"]
     assert "Pominięto przekierowanie" in caplog.text
@@ -1556,7 +1562,7 @@ def test_get_same_site_redirect_limit(v):
     seen = []
     url = "https://uczen.eduvulcan.pl/a"
     with _redirect_client({url: (302, url)}, seen) as client:
-        r = v._get_same_site(client, url, "eduvulcan.pl", max_redirects=3)
+        r = edu_auth._get_same_site(client, url, "eduvulcan.pl", max_redirects=3)
     assert r.status_code == 302 and len(seen) == 4  # pierwsze zapytanie + 3 przekierowania
 
 
@@ -1680,7 +1686,7 @@ def test_try_reuse_cached_session_rejects_unusable_cache(v, tmp_path, monkeypatc
     if data and data.get("saved_at") == "OLD":
         data["saved_at"] = _fresh(hours=v.SESSION_CACHE_MAX_AGE_HOURS + 0.5)
     _write_session(tmp_path, monkeypatch, v, data, raw)
-    monkeypatch.setattr(v, "_probe_dziennik_session", lambda *a: pytest.fail("probe mimo złego cache"))
+    patch_edu(monkeypatch, v, "_probe_dziennik_session", lambda *a: pytest.fail("probe mimo złego cache"))
     assert v._try_reuse_cached_session() is None
 
 
@@ -1704,12 +1710,12 @@ def test_try_reuse_cached_session_probes_each_city_once(v, tmp_path, monkeypatch
     _write_session(tmp_path, monkeypatch, v, {"saved_at": _fresh(tz=tz), "students": [_STUDENT, other],
                                               "przedszkolaki": [kid], "cookies": cookies})
     probes, sessions = [], []
-    monkeypatch.setattr(v, "_probe_dziennik_session", lambda d, c, ck: probes.append((d, c)) or True)
+    patch_edu(monkeypatch, v, "_probe_dziennik_session", lambda d, c, ck: probes.append((d, c)) or True)
 
     def wiad(d, c, ck):
         sessions.append(_WiadSession())
         return sessions[-1]
-    monkeypatch.setattr(v, "_build_wiadomosci_session", wiad)
+    patch_edu(monkeypatch, v, "_build_wiadomosci_session", wiad)
     students, przedszkolaki, got_cookies = v._try_reuse_cached_session()
     assert [s["slug"] for s in students] == ["jan_kowalski", "anna_kowalska"]
     assert [s["slug"] for s in przedszkolaki] == ["ola_kowalska"] and got_cookies == cookies
@@ -1721,8 +1727,8 @@ def test_try_reuse_cached_session_probes_each_city_once(v, tmp_path, monkeypatch
 def test_try_reuse_cached_session_expired_city(v, tmp_path, monkeypatch, probe_ok, wiad_ok):
     _write_session(tmp_path, monkeypatch, v, {"saved_at": _fresh(), "students": [_STUDENT],
                                               "cookies": [{"name": "c", "value": "1"}]})
-    monkeypatch.setattr(v, "_probe_dziennik_session", lambda *a: probe_ok)
-    monkeypatch.setattr(v, "_build_wiadomosci_session", lambda *a: _WiadSession() if wiad_ok else None)
+    patch_edu(monkeypatch, v, "_probe_dziennik_session", lambda *a: probe_ok)
+    patch_edu(monkeypatch, v, "_build_wiadomosci_session", lambda *a: _WiadSession() if wiad_ok else None)
     assert v._try_reuse_cached_session() is None
 
 
@@ -1934,14 +1940,14 @@ def test_przedszkole_message_bad_body_json_logs_warning(v, db, monkeypatch, capl
             return httpx.Response(200, content=b"<html>przerwa techniczna</html>")
         return httpx.Response(200, json=[{"apiGlobalKey": "m-1", "data": "2026-11-20T10:00:00",
                                           "korespondenci": "Anna Nowak", "temat": "Wycieczka"}])
-    monkeypatch.setattr(v, "_build_wiadomosci_session",
+    patch_edu(monkeypatch, v, "_build_wiadomosci_session",
                         lambda *a: httpx.Client(transport=httpx.MockTransport(handler)))
-    monkeypatch.setattr(v, "publish_sensor_sync", lambda *a, **kw: None)
+    patch_edu(monkeypatch, v, "publish_sensor_sync", lambda *a, **kw: None)
     s = {"slug": "jan", "uczen": "Jan Kowalski", "city": "warszawa", "domain": "eduvulcan.pl",
          "globalKeySkrzynka": "box-1"}
 
     with caplog.at_level(logging.WARNING, logger="Vultron"):
-        v._fetch_przedszkole_wiadomosci(s)
+        edu_messages._fetch_przedszkole_wiadomosci(s)
     assert any("treści wiadomości" in r.getMessage() and r.levelno == logging.WARNING for r in caplog.records)
     # Wiadomość i tak zapisana (z zastępczą treścią), lista się nie urywa.
     assert db.execute("SELECT key, tresc FROM przedszkole_wiadomosci").fetchall() == [("m-1", "Brak")]

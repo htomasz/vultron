@@ -22,7 +22,7 @@ import sqlite3
 import httpx
 import pytest
 
-from conftest import patch_edu
+from conftest import edu_attr, patch_edu
 from test_golden_master import BASE, KID, PRESCHOOL_API, SCHOOL_API, STUDENT, _FixedDatetime, _Ha, _transport
 
 BAD = {"null": None, "liczba": 7, "tekst": "x", "lista": [], "obiekt": {}}
@@ -89,7 +89,7 @@ def run_fetch(v, db, monkeypatch, tmp_path):
         async def go():
             async with httpx.AsyncClient(transport=_transport(api)) as client:
                 args = (client, _Ha(), BASE, student) + ((set(),) if name == "_fetch_schedule" else ())
-                await getattr(v, name)(*args)
+                await edu_attr(v, name)(*args)
         error = None
         try:
             asyncio.run(go())

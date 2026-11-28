@@ -26,6 +26,8 @@ from pathlib import Path
 import httpx
 import pytest
 
+import edu_messages
+import edu_preschool
 from conftest import patch_edu
 
 
@@ -243,7 +245,7 @@ def _dump_db(path: str) -> dict:
 def _run_all(v, monkeypatch, published) -> dict:
     patch_edu(monkeypatch, v, "datetime", _FixedDatetime)
     sync_sent = {}
-    monkeypatch.setattr(v, "publish_sensor_sync",
+    patch_edu(monkeypatch, v, "publish_sensor_sync",
                         lambda e, st, n, a=None: sync_sent.update({e: [st, n, a or {}]}))
 
     async def school_and_preschool():
@@ -254,15 +256,15 @@ def _run_all(v, monkeypatch, published) -> dict:
                 await fetch(c, ha, BASE, STUDENT)
             await v._fetch_schedule(c, ha, BASE, STUDENT, set())
         async with httpx.AsyncClient(transport=_transport(PRESCHOOL_API)) as c:
-            for fetch in (v._fetch_przedszkole_plan, v._fetch_przedszkole_jadlospis, v._fetch_przedszkole_zebrania,
-                          v._fetch_przedszkole_oplaty, v._fetch_przedszkole_informacje,
-                          v._fetch_przedszkole_nauczyciele, v._fetch_przedszkole_obecnosc):
+            for fetch in (edu_preschool._fetch_przedszkole_plan, edu_preschool._fetch_przedszkole_jadlospis, edu_preschool._fetch_przedszkole_zebrania,
+                          edu_preschool._fetch_przedszkole_oplaty, edu_preschool._fetch_przedszkole_informacje,
+                          edu_preschool._fetch_przedszkole_nauczyciele, edu_preschool._fetch_przedszkole_obecnosc):
                 await fetch(c, ha, BASE, KID)
 
     asyncio.run(school_and_preschool())
-    monkeypatch.setattr(v, "_build_wiadomosci_session",
+    patch_edu(monkeypatch, v, "_build_wiadomosci_session",
                         lambda *a: httpx.Client(transport=_transport(MESSAGES_API)))
-    v._fetch_przedszkole_wiadomosci(KID)
+    edu_messages._fetch_przedszkole_wiadomosci(KID)
     v.run_messages_sync([STUDENT], lambda: httpx.Client(transport=_transport(MESSAGES_API)))
 
     return {
@@ -389,7 +391,7 @@ def _run_mobile(v, monkeypatch, published) -> dict:
     asyncio.run(run())
 
     sync_sent = {}
-    monkeypatch.setattr(v, "publish_sensor_sync", lambda e, st, n, a=None: sync_sent.update({e: [st, n, a or {}]}))
+    patch_edu(monkeypatch, v, "publish_sensor_sync", lambda e, st, n, a=None: sync_sent.update({e: [st, n, a or {}]}))
     v.run_messages_sync([s], lambda: hebe_web.MessagesBridgeSession({"box-1": bridge}))
     return {"sensors": {e: [st, attrs] for e, (st, attrs) in sorted(published.items())},
             "sensors_sync": dict(sorted(sync_sent.items())), "db": _dump_db(v.DB_PATH)}
