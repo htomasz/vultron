@@ -1,7 +1,8 @@
 """Fetchery szkoły eduVULCAN (faza 4 refaktoru, przeniesione z vultron.py bez zmian).
 
-Bez `import vultron`: zależności i stałe z konfiguracji (strefa GPE, więc
-zostają w vultron.py) daje init(), wołane przez vultron._edu_bind().
+Bez `import vultron`: zależności i stałe z konfiguracji (HA_URL, HA_HEADERS,
+CALENDAR_ENTITY; czytane przy starcie albo przez GPE, więc zostają w vultron.py)
+daje init(), wołane przez vultron._edu_bind().
 """
 import asyncio
 import hashlib
@@ -22,12 +23,23 @@ from edu_util import (
 
 logger = logging.getLogger("Vultron")
 
+# Status zajęć własnych (z kalendarza HA); statusy z Vulcana to ZAST/PRZEN/ODWOL/NIEOB.
+STATUS_WLASNE = "WLASNE"
+
+
+MAPA_STATUSOW: dict[int, str] = {0: "", 1: "ZAST", 2: "PRZEN", 3: "ODWOL", 4: "NIEOB"}
+MAPA_FREKWENCJI: dict[int, str] = {
+    1: "Obecność", 2: "Nieobecność", 3: "Usprawiedliwiona",
+    4: "Spóźnienie", 5: "Spóźnienie uspraw.", 6: "Szkolne", 7: "Zwolnienie",
+}
+MAPA_TYP_TERMINARZA: dict[int, str] = {
+    1: "Sprawdzian", 2: "Kartkówka", 3: "Klasówka", 4: "Zadanie domowe",
+}
+
 # Ustawiane przez init(); do tego czasu fetchery nie działają.
-_DEPS = ("publish_sensor", "db_connect", "db_lock", "HA_URL", "HA_HEADERS", "CALENDAR_ENTITY",
-         "STATUS_WLASNE", "MAPA_STATUSOW", "MAPA_FREKWENCJI", "MAPA_TYP_TERMINARZA")
+_DEPS = ("publish_sensor", "db_connect", "db_lock", "HA_URL", "HA_HEADERS", "CALENDAR_ENTITY")
 publish_sensor = db_connect = db_lock = None
-HA_URL = HA_HEADERS = CALENDAR_ENTITY = STATUS_WLASNE = None
-MAPA_STATUSOW = MAPA_FREKWENCJI = MAPA_TYP_TERMINARZA = None
+HA_URL = HA_HEADERS = CALENDAR_ENTITY = None
 
 
 def init(**deps) -> None:

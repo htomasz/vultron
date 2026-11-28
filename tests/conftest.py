@@ -49,8 +49,8 @@ def v():
 # Moduły z kodem przeniesionym z vultron.py (faza 4). Każdy ma własne nazwy
 # (datetime, publish_sensor, funkcje importowane), więc podmiana tylko w
 # vultron.py ich nie dotyczy. EDU_FETCH_MODULES: moduły z init()/_DEPS.
-EDU_FETCH_MODULES = ("edu_preschool", "edu_school", "edu_messages")
-EDU_MODULES = (*EDU_FETCH_MODULES, "edu_auth")
+EDU_FETCH_MODULES = ("edu_preschool", "edu_school", "edu_messages", "edu_auth", "edu_mobile")
+EDU_MODULES = EDU_FETCH_MODULES
 
 
 def patch_edu(monkeypatch, v, name, value):

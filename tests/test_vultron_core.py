@@ -20,7 +20,9 @@ import pytest
 
 import edu_auth
 import edu_messages
+import edu_mobile
 import edu_preschool
+import edu_school
 import edu_util
 from conftest import patch_edu
 
@@ -46,10 +48,10 @@ def _insert(conn, table, values_by_col):
 # ── proste funkcje pomocnicze ──────────────────────────────────────────────
 
 def test_slugify(v):
-    assert v.slugify("Zażółć Gęślą Jaźń") == "zazolc_gesla_jazn"
-    assert v.slugify("  Jan-Kowalski 2b ") == "jan_kowalski_2b"
-    assert v.slugify("") == "unknown"
-    assert v.slugify(None) == "unknown"
+    assert edu_util.slugify("Zażółć Gęślą Jaźń") == "zazolc_gesla_jazn"
+    assert edu_util.slugify("  Jan-Kowalski 2b ") == "jan_kowalski_2b"
+    assert edu_util.slugify("") == "unknown"
+    assert edu_util.slugify(None) == "unknown"
 
 
 def test_safe_int(eu):
@@ -255,7 +257,7 @@ def test_schedule_null_hours_skip_only_that_lesson(v, published):
             {"dataOd": day, "dataDo": day, "nazwa": "Wolne dla wszystkich",
              "wszystkieSkladowe": True, "jednostkiSkladowe": None}]
     client = _Client({"/api/PlanZajec": lessons, "/api/DniWolne": free})
-    asyncio.run(v._fetch_schedule(client, _Client({}), "https://x", STUDENT))
+    asyncio.run(edu_school._fetch_schedule(client, _Client({}), "https://x", STUDENT))
     _, attrs = published["sensor.vultron_plan_jan_curr"]
     assert [lekcja["p"] for lekcja in attrs["lekcje"]] == ["Matematyka"]
     assert [d["n"] for d in attrs["dni_wolne"]] == ["Wolne dla wszystkich"]
@@ -272,10 +274,10 @@ def test_preschool_plan_null_hours_skip_only_that_entry(v, published):
 
 
 def test_achievements_unexpected_shapes(v, published):
-    asyncio.run(v._fetch_achievements(_Client({"/api/Osiagniecia": {"blad": "x"}}), None, "https://x", STUDENT))
+    asyncio.run(edu_school._fetch_achievements(_Client({"/api/Osiagniecia": {"blad": "x"}}), None, "https://x", STUDENT))
     assert "sensor.vultron_osiagniecia_jan" not in published   # nie lista: bez publikacji, bez wyjątku
     items = ["tekst", None, {"id": 7, "tresc": "Konkurs"}]
-    asyncio.run(v._fetch_achievements(_Client({"/api/Osiagniecia": items}), None, "https://x", STUDENT))
+    asyncio.run(edu_school._fetch_achievements(_Client({"/api/Osiagniecia": items}), None, "https://x", STUDENT))
     state, attrs = published["sensor.vultron_osiagniecia_jan"]
     assert state == 1 and attrs["osiagniecia"] == [{"id": "7", "tresc": "Konkurs"}]
 
@@ -321,7 +323,7 @@ def _timetable_run(v, published, details):
     day = (datetime.now() + timedelta(days=3)).strftime("%Y-%m-%dT00:00:00")
     lista = [{"id": 11, "typ": 1, "data": day, "przedmiotNazwa": "Fizyka", "nauczycielImieNazwisko": "Anna Nowak"}]
     client = _FlakyClient({"/api/SprawdzianyZadaniaDomowe": lista, "/api/SprawdzianSzczegoly": details})
-    asyncio.run(v._fetch_timetable(client, None, "https://x", STUDENT))
+    asyncio.run(edu_school._fetch_timetable(client, None, "https://x", STUDENT))
     return published["sensor.vultron_terminarz_jan"][1]["lista"]
 
 
@@ -652,15 +654,15 @@ def test_mobile_data_through_web_fetchers(v, published, db, monkeypatch):
     db.execute("INSERT INTO timetable VALUES (?,?,?,?,?,?,?)",
                ("1234567", "jan_kowalski", f"{d(4)}T00:00:00+01:00", "Biologia", "Kartkówka", "Dział 3", "Anna Nowak"))
     db.commit()
-    known = asyncio.run(v._mobile_known_timetable_ids("jan_kowalski"))
+    known = asyncio.run(edu_mobile._mobile_known_timetable_ids("jan_kowalski"))
     hebe_web, bridge, s = _mobile_bridge(v, monkeypatch, data, known)
     client, ha, base = hebe_web.AsyncBridgeClient(bridge), _NoCalendar(), "https://uczen.eduvulcan.pl/warszawa"
 
     async def run():
-        await asyncio.gather(v._fetch_remarks(client, ha, base, s), v._fetch_grades(client, ha, base, s),
-                             v._fetch_schedule(client, ha, base, s, set()), v._fetch_timetable(client, ha, base, s),
-                             v._fetch_frequency(client, ha, base, s), v._fetch_lucky_number(client, ha, base, s),
-                             v._fetch_meetings(client, ha, base, s))
+        await asyncio.gather(edu_school._fetch_remarks(client, ha, base, s), edu_school._fetch_grades(client, ha, base, s),
+                             edu_school._fetch_schedule(client, ha, base, s, set()), edu_school._fetch_timetable(client, ha, base, s),
+                             edu_school._fetch_frequency(client, ha, base, s), edu_school._fetch_lucky_number(client, ha, base, s),
+                             edu_school._fetch_meetings(client, ha, base, s))
     asyncio.run(run())
 
     q = lambda sql: db.execute(sql).fetchall()   # noqa: E731
@@ -702,11 +704,11 @@ def test_mobile_messages_through_web_sync(v, db, monkeypatch):
 
 
 def test_mobile_relogin_is_rate_limited(v, monkeypatch):
-    monkeypatch.setattr(v, "_mobile_relogin_at", None)
-    assert v._mobile_relogin() == "relogin"
-    assert v._mobile_relogin() == "web"
-    monkeypatch.setattr(v, "_mobile_relogin_at", v.time.monotonic() - v.MOBILE_RELOGIN_EVERY - 1)
-    assert v._mobile_relogin() == "relogin"
+    patch_edu(monkeypatch, v, "_mobile_relogin_at", None)
+    assert edu_mobile._mobile_relogin() == "relogin"
+    assert edu_mobile._mobile_relogin() == "web"
+    patch_edu(monkeypatch, v, "_mobile_relogin_at", v.time.monotonic() - edu_mobile.MOBILE_RELOGIN_EVERY - 1)
+    assert edu_mobile._mobile_relogin() == "relogin"
 
 
 def test_mobile_cycle_end_to_end(v, published, db, monkeypatch, caplog):
@@ -715,10 +717,10 @@ def test_mobile_cycle_end_to_end(v, published, db, monkeypatch, caplog):
         "mobile/messages/received/byBox": [{"Id": "m-1", "SentAt": "2026-11-01T10:00:00", "ReadAt": None,
                                             "Subject": "T", "Sender": {"Name": "N"}, "Content": "x"}]})
     pupils = [(bridge.client, bridge.pupil, bridge.account, "warszawa")]
-    monkeypatch.setattr(v, "_mobile_prepare", lambda http, *_: ("ok", pupils))
+    patch_edu(monkeypatch, v, "_mobile_prepare", lambda http, *_: ("ok", pupils))
     patch_edu(monkeypatch, v, "_try_reuse_cached_session", lambda **_: None)
-    monkeypatch.setattr(v, "_mobile_web_refresh_at", v.time.monotonic())   # przeglądarka już była dziś
-    monkeypatch.setattr(v, "_mobile_web_had_session", None)
+    patch_edu(monkeypatch, v, "_mobile_web_refresh_at", v.time.monotonic())   # przeglądarka już była dziś
+    patch_edu(monkeypatch, v, "_mobile_web_had_session", None)
     sent = {}
     patch_edu(monkeypatch, v, "publish_sensor_sync", lambda e, st, n, a: sent.update({e: st}))
     with caplog.at_level("INFO", logger=v.logger.name):
@@ -733,7 +735,7 @@ def test_mobile_cycle_end_to_end(v, published, db, monkeypatch, caplog):
 @pytest.mark.parametrize("state", ["web", "relogin"])
 def test_mobile_cycle_passes_through_fallback_states(v, monkeypatch, state):
     monkeypatch.syspath_prepend(str(SRC.parent))
-    monkeypatch.setattr(v, "_mobile_prepare", lambda http, *_: (state, []))
+    patch_edu(monkeypatch, v, "_mobile_prepare", lambda http, *_: (state, []))
     assert asyncio.run(v._mobile_cycle(None)) == state
 
 
@@ -741,12 +743,12 @@ def test_mobile_prepare_states(v, tmp_path, monkeypatch):
     import hebe
     monkeypatch.syspath_prepend(str(SRC.parent))
     patch_edu(monkeypatch, v, "HEBE_DEVICE_PATH", str(tmp_path / "hebe_device.json"))
-    monkeypatch.setattr(v, "_mobile_relogin_at", None)
-    assert v._mobile_prepare(None)[0] == "relogin"                  # brak urządzenia
-    assert v._mobile_prepare(None)[0] == "web"                      # drugi raz w 6 h: bez Chromium
+    patch_edu(monkeypatch, v, "_mobile_relogin_at", None)
+    assert edu_mobile._mobile_prepare(None)[0] == "relogin"                  # brak urządzenia
+    assert edu_mobile._mobile_prepare(None)[0] == "web"                      # drugi raz w 6 h: bez Chromium
     device = hebe.Device.new()
     device.registrations["warszawa"] = "https://lekcjaplus.vulcan.net.pl/warszawa/api"
-    device.save(v.HEBE_DEVICE_PATH)
+    device.save(edu_auth.HEBE_DEVICE_PATH)
     active = {"Pupil": {"Id": 7, "FirstName": "Jan", "Surname": "Kowalski"},
               "Unit": {"Id": 3, "RestURL": "https://lekcjaplus.vulcan.net.pl/warszawa/1/api"},
               "ConstituentUnit": {"Id": 5}, "Journal": {"Id": 1}, "Periods": [{"Id": 1, "Current": True}]}
@@ -754,12 +756,12 @@ def test_mobile_prepare_states(v, tmp_path, monkeypatch):
 
     def http_with(handler):
         return httpx.Client(transport=httpx.MockTransport(handler))
-    state, pupils = v._mobile_prepare(http_with(lambda r: _env(envelope=[inactive, active, {"Pupil": None}])))
+    state, pupils = edu_mobile._mobile_prepare(http_with(lambda r: _env(envelope=[inactive, active, {"Pupil": None}])))
     assert state == "ok" and [p[1].pupil_id for p in pupils] == [7]
-    assert v._mobile_prepare(http_with(lambda r: _env(envelope=[inactive])))[0] == "web"
-    assert v._mobile_prepare(http_with(lambda r: httpx.Response(500)))[0] == "web"
-    monkeypatch.setattr(v, "_mobile_relogin_at", None)
-    assert v._mobile_prepare(http_with(lambda r: _env(code=154)))[0] == "relogin"
+    assert edu_mobile._mobile_prepare(http_with(lambda r: _env(envelope=[inactive])))[0] == "web"
+    assert edu_mobile._mobile_prepare(http_with(lambda r: httpx.Response(500)))[0] == "web"
+    patch_edu(monkeypatch, v, "_mobile_relogin_at", None)
+    assert edu_mobile._mobile_prepare(http_with(lambda r: _env(code=154)))[0] == "relogin"
 
 
 def test_mobile_web_session_refreshes_at_most_daily(v, monkeypatch):
@@ -767,12 +769,12 @@ def test_mobile_web_session_refreshes_at_most_daily(v, monkeypatch):
     fresh = ([{"slug": "jan_kowalski"}], [], [{"name": "c", "value": "1"}])
     patch_edu(monkeypatch, v, "_try_reuse_cached_session", lambda **_: None)
     patch_edu(monkeypatch, v, "run_diary_auth", lambda: (calls.append(1), fresh)[1])
-    monkeypatch.setattr(v, "_mobile_web_refresh_at", None)
-    assert asyncio.run(v._mobile_web_session()) == fresh
-    assert asyncio.run(v._mobile_web_session()) is None          # w ciągu doby: bez przeglądarki
+    patch_edu(monkeypatch, v, "_mobile_web_refresh_at", None)
+    assert asyncio.run(edu_mobile._mobile_web_session()) == fresh
+    assert asyncio.run(edu_mobile._mobile_web_session()) is None          # w ciągu doby: bez przeglądarki
     assert len(calls) == 1
     patch_edu(monkeypatch, v, "_try_reuse_cached_session", lambda **_: ("zapisana",))
-    assert asyncio.run(v._mobile_web_session()) == ("zapisana",)   # ważna sesja: zawsze, bez logowania
+    assert asyncio.run(edu_mobile._mobile_web_session()) == ("zapisana",)   # ważna sesja: zawsze, bez logowania
     assert len(calls) == 1
 
 
@@ -786,8 +788,8 @@ def test_mobile_web_session_failures_do_not_stop(v, monkeypatch, outcome):
         return None, None, None
     patch_edu(monkeypatch, v, "_try_reuse_cached_session", lambda **_: None)
     patch_edu(monkeypatch, v, "run_diary_auth", auth)
-    monkeypatch.setattr(v, "_mobile_web_refresh_at", None)
-    assert asyncio.run(v._mobile_web_session()) is None
+    patch_edu(monkeypatch, v, "_mobile_web_refresh_at", None)
+    assert asyncio.run(edu_mobile._mobile_web_session()) is None
 
 
 def test_mobile_web_session_expired_file_probed_once(v, tmp_path, monkeypatch):
@@ -796,37 +798,37 @@ def test_mobile_web_session_expired_file_probed_once(v, tmp_path, monkeypatch):
     pkl.write_text("{}")
     probes = []
     patch_edu(monkeypatch, v, "VUL_PKL", str(pkl))
-    monkeypatch.setattr(v, "_mobile_web_expired", None)
-    monkeypatch.setattr(v, "_mobile_web_refresh_at", v.time.monotonic())
+    patch_edu(monkeypatch, v, "_mobile_web_expired", None)
+    patch_edu(monkeypatch, v, "_mobile_web_refresh_at", v.time.monotonic())
     patch_edu(monkeypatch, v, "_try_reuse_cached_session", lambda **kw: probes.append(kw) and None)
     for _ in range(3):
-        assert asyncio.run(v._mobile_web_session()) is None
+        assert asyncio.run(edu_mobile._mobile_web_session()) is None
     assert probes == [{"quiet": True}]
     pkl.write_text('{"nowy": 1}')                       # nowe logowanie zapisało plik
-    assert asyncio.run(v._mobile_web_session()) is None
+    assert asyncio.run(edu_mobile._mobile_web_session()) is None
     assert len(probes) == 2
 
 
 def test_mobile_web_refresh_disabled_never_starts_browser(v, monkeypatch, caplog):
-    monkeypatch.setattr(v, "MOBILE_WEB_REFRESH", False)
-    monkeypatch.setattr(v, "_mobile_web_refresh_at", None)
-    monkeypatch.setattr(v, "_mobile_web_had_session", None)
+    patch_edu(monkeypatch, v, "MOBILE_WEB_REFRESH", False)
+    patch_edu(monkeypatch, v, "_mobile_web_refresh_at", None)
+    patch_edu(monkeypatch, v, "_mobile_web_had_session", None)
     patch_edu(monkeypatch, v, "_try_reuse_cached_session", lambda **_: None)
     patch_edu(monkeypatch, v, "run_diary_auth", lambda: pytest.fail("przeglądarka mimo mobile_web_refresh: false"))
-    assert asyncio.run(v._mobile_web_session()) is None
+    assert asyncio.run(edu_mobile._mobile_web_session()) is None
     with caplog.at_level("INFO", logger=v.logger.name):
-        v._log_mobile_web_state(False)
-        v._log_mobile_web_state(False)                  # bez zmiany stanu: bez drugiego wpisu
+        edu_mobile._log_mobile_web_state(False)
+        edu_mobile._log_mobile_web_state(False)                  # bez zmiany stanu: bez drugiego wpisu
     assert caplog.text.count("mobile_web_refresh: false") == 1
 
 
 def test_mobile_web_state_logged_on_change_only(v, monkeypatch, caplog):
-    monkeypatch.setattr(v, "MOBILE_WEB_REFRESH", True)
-    monkeypatch.setattr(v, "_mobile_web_had_session", None)
-    monkeypatch.setattr(v, "_mobile_web_refresh_at", v.time.monotonic() - 20 * 3600)
+    patch_edu(monkeypatch, v, "MOBILE_WEB_REFRESH", True)
+    patch_edu(monkeypatch, v, "_mobile_web_had_session", None)
+    patch_edu(monkeypatch, v, "_mobile_web_refresh_at", v.time.monotonic() - 20 * 3600)
     with caplog.at_level("INFO", logger=v.logger.name):
         for state in (True, True, False, False, True):
-            v._log_mobile_web_state(state)
+            edu_mobile._log_mobile_web_state(state)
     assert caplog.text.count("Sesja stron WWW ważna") == 2
     assert caplog.text.count("Sesja stron WWW wygasła") == 1 and "za ok. 4 h" in caplog.text
 
@@ -846,11 +848,11 @@ def test_try_reuse_cached_session_quiet_logs_debug(v, tmp_path, monkeypatch, cap
 def test_cached_kindergarten_slugs(v, tmp_path, monkeypatch):
     pkl = tmp_path / "vul.json"
     patch_edu(monkeypatch, v, "VUL_PKL", str(pkl))
-    assert v._cached_kindergarten_slugs() == frozenset()                 # brak pliku
+    assert edu_mobile._cached_kindergarten_slugs() == frozenset()                 # brak pliku
     pkl.write_text("nie json")
-    assert v._cached_kindergarten_slugs() == frozenset()
+    assert edu_mobile._cached_kindergarten_slugs() == frozenset()
     pkl.write_text(json.dumps({"przedszkolaki": [{"slug": "ala_kowalska"}, {"slug": 5}, "x"]}))
-    assert v._cached_kindergarten_slugs() == frozenset({"ala_kowalska"})
+    assert edu_mobile._cached_kindergarten_slugs() == frozenset({"ala_kowalska"})
 
 
 def test_mobile_prepare_moves_kindergarten_accounts_aside(v, tmp_path, monkeypatch):
@@ -859,14 +861,14 @@ def test_mobile_prepare_moves_kindergarten_accounts_aside(v, tmp_path, monkeypat
     patch_edu(monkeypatch, v, "HEBE_DEVICE_PATH", str(tmp_path / "hebe_device.json"))
     device = hebe.Device.new()
     device.registrations["warszawa"] = "https://lekcjaplus.vulcan.net.pl/warszawa/api"
-    device.save(v.HEBE_DEVICE_PATH)
+    device.save(edu_auth.HEBE_DEVICE_PATH)
     unit = {"Unit": {"Id": 3, "RestURL": "https://lekcjaplus.vulcan.net.pl/warszawa/1/api"},
             "ConstituentUnit": {"Id": 5}, "Journal": {"Id": 1}, "Periods": [{"Id": 1, "Current": True}]}
     school = {"Pupil": {"Id": 7, "FirstName": "Jan", "Surname": "Kowalski"}, **unit}
     kid = {"Pupil": {"Id": 8, "FirstName": "Ala", "Surname": "Kowalska"}, **unit, "Periods": []}
     http = httpx.Client(transport=httpx.MockTransport(lambda r: _env(envelope=[school, kid])))
     kids = []
-    state, pupils = v._mobile_prepare(http, frozenset({"ala_kowalska"}), kids)
+    state, pupils = edu_mobile._mobile_prepare(http, frozenset({"ala_kowalska"}), kids)
     assert state == "ok" and [p[1].pupil_id for p in pupils] == [7]
     assert [k[1].pupil_id for k in kids] == [8]
 
@@ -878,7 +880,7 @@ def test_mobile_prepare_skips_second_account_with_same_name(v, tmp_path, monkeyp
     patch_edu(monkeypatch, v, "HEBE_DEVICE_PATH", str(tmp_path / "hebe_device.json"))
     device = hebe.Device.new()
     device.registrations["warszawa"] = "https://lekcjaplus.vulcan.net.pl/warszawa/api"
-    device.save(v.HEBE_DEVICE_PATH)
+    device.save(edu_auth.HEBE_DEVICE_PATH)
 
     def account(pid, unit_id):
         return {"Pupil": {"Id": pid, "FirstName": "Jan", "Surname": "Kowalski"},
@@ -886,20 +888,20 @@ def test_mobile_prepare_skips_second_account_with_same_name(v, tmp_path, monkeyp
                 "ConstituentUnit": {"Id": unit_id}, "Journal": {"Id": 1}, "Periods": [{"Id": 1, "Current": True}]}
     http = httpx.Client(transport=httpx.MockTransport(lambda r: _env(envelope=[account(7, 3), account(9, 4)])))
     with caplog.at_level("WARNING", logger=v.logger.name):
-        state, pupils = v._mobile_prepare(http)
+        state, pupils = edu_mobile._mobile_prepare(http)
     assert state == "ok" and [p[1].pupil_id for p in pupils] == [7]
     assert "pomijam drugie aktywne konto" in caplog.text and "Kowalski" not in caplog.text
 
 
 def test_school_match_report_logs_only_yes_no(v, monkeypatch, caplog):
-    monkeypatch.setattr(v, "_school_match_reported", False)
+    patch_edu(monkeypatch, v, "_school_match_reported", False)
     account = {"Pupil": {"FirstName": "Jan", "Surname": "Kowalski"}, "Journal": {"Id": 987654},
                "ConstituentUnit": {"Name": "Szkoła Podstawowa nr 1", "Short": "SP1"},
                "Unit": {"Name": "Zespół Szkół", "Short": "ZS"}, "ClassDisplay": "3a"}
     web = {"jan_kowalski": {"idDziennik": "987654", "jednostka": "szkoła podstawowa nr 1", "klasa": "3b"}}
     with caplog.at_level("INFO", logger=v.logger.name):
-        v._school_match_report([(None, None, account, "warszawa")], web)
-        v._school_match_report([(None, None, account, "warszawa")], web)    # raz na uruchomienie
+        edu_mobile._school_match_report([(None, None, account, "warszawa")], web)
+        edu_mobile._school_match_report([(None, None, account, "warszawa")], web)    # raz na uruchomienie
     assert caplog.text.count("[MOBILE][SZKOŁA]") == 1
     assert "idDziennik = Journal.Id: tak" in caplog.text
     assert "ConstituentUnit.Name: podobne" in caplog.text and "Unit.Short: nie" in caplog.text
@@ -911,13 +913,13 @@ def test_school_match_report_logs_only_yes_no(v, monkeypatch, caplog):
 def test_kindergarten_shadow_once_a_day(v, monkeypatch, caplog):
     monkeypatch.syspath_prepend(str(SRC.parent))
     import hebe_web
-    monkeypatch.setattr(v, "_kindergarten_shadow_at", None)
+    patch_edu(monkeypatch, v, "_kindergarten_shadow_at", None)
     monkeypatch.setattr(hebe_web, "kindergarten_shadow", lambda client, pupil, today: ["obecność: 2 rek."])
     monkeypatch.setattr(hebe_web, "account_shape", lambda account, pupil: "dziennik: tak")
     kid = (None, None, {}, "warszawa")
     with caplog.at_level("INFO", logger=v.logger.name):
-        v._kindergarten_shadow([kid], 2)
-        v._kindergarten_shadow([kid], 2)
+        edu_mobile._kindergarten_shadow([kid], 2)
+        edu_mobile._kindergarten_shadow([kid], 2)
     assert caplog.text.count("przedszkolak 1: obecność: 2 rek.") == 1
     assert "Przedszkolaków ze stron WWW: 2, w kontach API mobilnego: 1" in caplog.text
 
@@ -1481,24 +1483,24 @@ def test_in_source_tags_only_its_task(v):
 
 
 def test_mobile_messages_warning_after_repeats_and_once_a_day(v, monkeypatch, caplog):
-    monkeypatch.setattr(v, "_mobile_messages_failed_cycles", 0)
-    monkeypatch.setattr(v, "_mobile_messages_warned_at", None)
+    patch_edu(monkeypatch, v, "_mobile_messages_failed_cycles", 0)
+    patch_edu(monkeypatch, v, "_mobile_messages_warned_at", None)
     clock = [1000.0]
     monkeypatch.setattr(v.time, "monotonic", lambda: clock[0])
     with caplog.at_level("WARNING", logger=v.logger.name):
-        v._note_mobile_messages(["Jan Kowalski"])
-        v._note_mobile_messages([])                        # udany cykl zeruje licznik
-        for _ in range(v.MOBILE_MESSAGES_WARN_AFTER - 1):
-            v._note_mobile_messages(["Jan Kowalski"])
+        edu_mobile._note_mobile_messages(["Jan Kowalski"])
+        edu_mobile._note_mobile_messages([])                        # udany cykl zeruje licznik
+        for _ in range(edu_mobile.MOBILE_MESSAGES_WARN_AFTER - 1):
+            edu_mobile._note_mobile_messages(["Jan Kowalski"])
         assert "Wiadomości niedostępne" not in caplog.text
-        v._note_mobile_messages(["Jan Kowalski"])
+        edu_mobile._note_mobile_messages(["Jan Kowalski"])
         assert caplog.text.count("Wiadomości niedostępne") == 1
         assert "Jan Kowalski" in caplog.text and "wyłącz API mobilne" in caplog.text
         clock[0] += 3600
-        v._note_mobile_messages(["Jan Kowalski"])
+        edu_mobile._note_mobile_messages(["Jan Kowalski"])
         assert caplog.text.count("Wiadomości niedostępne") == 1
-        clock[0] += v.MOBILE_MESSAGES_WARN_EVERY
-        v._note_mobile_messages(["Jan Kowalski"])
+        clock[0] += edu_mobile.MOBILE_MESSAGES_WARN_EVERY
+        edu_mobile._note_mobile_messages(["Jan Kowalski"])
         assert caplog.text.count("Wiadomości niedostępne") == 2
 
 
@@ -1572,7 +1574,7 @@ def test_get_same_site_redirect_limit(v):
      {"name": "inne", "value": "S2", "domain": "eduvulcan.pl"}],
 ])
 def test_session_cookies_only_go_to_diary_domain(v, cookies):
-    jar = v._session_cookies(cookies, "eduvulcan.pl")
+    jar = edu_auth._session_cookies(cookies, "eduvulcan.pl")
     sent = {}
 
     def handler(request):
@@ -1588,7 +1590,7 @@ def test_session_cookies_only_go_to_diary_domain(v, cookies):
 
 
 def test_session_cookies_path_covers_city_without_trailing_slash(v):
-    jar = v._session_cookies({"sesja": "S1"}, "eduvulcan.pl")
+    jar = edu_auth._session_cookies({"sesja": "S1"}, "eduvulcan.pl")
     sent = []
 
     def handler(request):
@@ -1927,7 +1929,7 @@ def test_frequency_bad_subjects_json_logs_warning(v, published, caplog):
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            await v._fetch_frequency(client, _NoCalendar(), "https://uczen.eduvulcan.pl/warszawa", STUDENT)
+            await edu_school._fetch_frequency(client, _NoCalendar(), "https://uczen.eduvulcan.pl/warszawa", STUDENT)
 
     with caplog.at_level(logging.WARNING, logger="Vultron"):
         asyncio.run(run())
@@ -1970,7 +1972,7 @@ def _stats_rows(v, published, okresy):
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-            await v._fetch_frequency(client, _NoCalendar(), "https://uczen.eduvulcan.pl/warszawa", STUDENT)
+            await edu_school._fetch_frequency(client, _NoCalendar(), "https://uczen.eduvulcan.pl/warszawa", STUDENT)
     asyncio.run(run())
     return next(a for e, (s, a) in published.items() if e.startswith("sensor.vultron_stats_"))["rows"]
 

@@ -27,7 +27,9 @@ import httpx
 import pytest
 
 import edu_messages
+import edu_mobile
 import edu_preschool
+import edu_school
 from conftest import patch_edu
 
 
@@ -251,10 +253,10 @@ def _run_all(v, monkeypatch, published) -> dict:
     async def school_and_preschool():
         ha = _Ha()
         async with httpx.AsyncClient(transport=_transport(SCHOOL_API)) as c:
-            for fetch in (v._fetch_grades, v._fetch_timetable, v._fetch_remarks, v._fetch_frequency,
-                          v._fetch_achievements, v._fetch_lucky_number, v._fetch_meetings):
+            for fetch in (edu_school._fetch_grades, edu_school._fetch_timetable, edu_school._fetch_remarks, edu_school._fetch_frequency,
+                          edu_school._fetch_achievements, edu_school._fetch_lucky_number, edu_school._fetch_meetings):
                 await fetch(c, ha, BASE, STUDENT)
-            await v._fetch_schedule(c, ha, BASE, STUDENT, set())
+            await edu_school._fetch_schedule(c, ha, BASE, STUDENT, set())
         async with httpx.AsyncClient(transport=_transport(PRESCHOOL_API)) as c:
             for fetch in (edu_preschool._fetch_przedszkole_plan, edu_preschool._fetch_przedszkole_jadlospis, edu_preschool._fetch_przedszkole_zebrania,
                           edu_preschool._fetch_przedszkole_oplaty, edu_preschool._fetch_przedszkole_informacje,
@@ -379,15 +381,15 @@ def _run_mobile(v, monkeypatch, published) -> dict:
                "Periods": [{"Id": 10, "Number": 1, "Level": 2, "Current": True, "Start": "2026-09-01", "End": "2027-01-25"},
                            {"Id": 11, "Number": 2, "Level": 2, "Current": False, "Start": "2027-01-26", "End": "2027-06-26"}]}
     bridge = hebe_web.PupilBridge(_FakeHebe(MOBILE_API), hebe.pupil_from_account(account), account, NOW.date(),
-                                  asyncio.run(v._mobile_known_timetable_ids(STUDENT["slug"])))
+                                  asyncio.run(edu_mobile._mobile_known_timetable_ids(STUDENT["slug"])))
     s = dict(STUDENT, key="", idDziennik=0)
     client, ha = hebe_web.AsyncBridgeClient(bridge), _Ha()
 
     async def run():
-        for fetch in (v._fetch_grades, v._fetch_timetable, v._fetch_remarks, v._fetch_frequency,
-                      v._fetch_lucky_number, v._fetch_meetings):
+        for fetch in (edu_school._fetch_grades, edu_school._fetch_timetable, edu_school._fetch_remarks, edu_school._fetch_frequency,
+                      edu_school._fetch_lucky_number, edu_school._fetch_meetings):
             await fetch(client, ha, BASE, s)
-        await v._fetch_schedule(client, ha, BASE, s, set())
+        await edu_school._fetch_schedule(client, ha, BASE, s, set())
     asyncio.run(run())
 
     sync_sent = {}
