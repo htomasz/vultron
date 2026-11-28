@@ -19,7 +19,7 @@ from edu_auth import _session_cookies
 from edu_db import _delete_missing, db_session
 from edu_util import (
     _date_or_empty, _fit_attr_list, _fold_pl, _min_api_date, _parse_cal_dt, _remark_row, _safe_int,
-    _subject_summary, _txt, _zebrania_attrs, clean_html, clean_text, slugify,
+    _subject_summary, _txt, _zebrania_attrs, bind_deps, clean_html, clean_text, slugify,
 )
 
 logger = logging.getLogger("Vultron")
@@ -45,10 +45,7 @@ HA_URL = HA_HEADERS = CALENDAR_ENTITY = None
 
 def init(**deps) -> None:
     """Zależności z vultron.py, tylko nazwy z _DEPS."""
-    unknown = set(deps) - set(_DEPS)
-    if unknown:
-        raise TypeError(f"nieznane zależności: {sorted(unknown)}")
-    globals().update(deps)
+    bind_deps(globals(), _DEPS, deps)
 
 
 async def _fetch_grades(client: httpx.AsyncClient, ha: httpx.AsyncClient,
@@ -106,14 +103,13 @@ async def _fetch_grades(client: httpx.AsyncClient, ha: httpx.AsyncClient,
                 # Kolumny i oceny tylko jako słowniki (też dla _subject_summary).
                 kolumny = [dict(k, oceny=_dicts(k.get("oceny"), "oceny cząstkowe", name))
                            for k in _dicts(p_item.get("kolumnyOcenyCzastkowe"), "kolumny ocen", name)]
-                p_item = dict(p_item, kolumnyOcenyCzastkowe=kolumny)
                 # oceny okresowe i proponowane przedmiotu
                 subj_periodic[subj] = {
                     "proponowana": _txt(p_item.get("proponowanaOcenaOkresowa")).strip() or None,
                     "okresowa":    _txt(p_item.get("ocenaOkresowa")).strip() or None,
                 }
                 # przedmiot bez ocen cząstkowych (np. Zachowanie) też trafia na listę
-                subjects[subj] = _subject_summary(p_item, srednie_wlaczone)
+                subjects[subj] = _subject_summary(dict(p_item, kolumnyOcenyCzastkowe=kolumny), srednie_wlaczone)
                 for kol in kolumny:
                     id_k = str(kol.get("idKolumny", "0"))
                     desc = f"{kol.get('kategoriaKolumny') or ''}: {kol.get('nazwaKolumny') or ''}".strip(": ")

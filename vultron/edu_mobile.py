@@ -26,7 +26,7 @@ from edu_school import (
     MAPA_TYP_TERMINARZA, _ambiguous_first_names, _fetch_achievements, _fetch_frequency, _fetch_grades,
     _fetch_lucky_number, _fetch_meetings, _fetch_remarks, _fetch_schedule, _fetch_timetable,
 )
-from edu_util import _pupil_name, slugify
+from edu_util import _pupil_name, bind_deps, slugify
 
 logger = logging.getLogger("Vultron")
 
@@ -37,10 +37,7 @@ MOBILE_WEB_REFRESH = HA_HEADERS = db_connect = db_lock = _in_source = _log_sourc
 
 def init(**deps) -> None:
     """Zależności z vultron.py, tylko nazwy z _DEPS."""
-    unknown = set(deps) - set(_DEPS)
-    if unknown:
-        raise TypeError(f"nieznane zależności: {sorted(unknown)}")
-    globals().update(deps)
+    bind_deps(globals(), _DEPS, deps)
 
 
 # ────────────────────────────────────────────────

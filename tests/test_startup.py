@@ -122,6 +122,8 @@ def _run(tmp_path: Path, mode: str, wait_for: str, timeout: float = 60, ha_down:
     code = proc.wait()
     reader.join(5)
     err = proc.stderr.read()
+    proc.stdout.close()
+    proc.stderr.close()
     log = "".join(out)
     assert reached, f"[{mode}] nie doszło do: {wait_for}\n--- stdout ---\n{log[-3000:]}\n--- stderr ---\n{err[-3000:]}"
     ev = [json.loads(line) for line in events.read_text(encoding="utf-8").splitlines()] if events.exists() else []

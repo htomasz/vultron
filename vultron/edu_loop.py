@@ -23,7 +23,7 @@ from edu_messages import run_messages_sync
 from edu_mobile import _mobile_cycle
 from edu_preschool import sync_przedszkole_data
 from edu_school import sync_diary_data
-from edu_util import _normalize_date_prefix
+from edu_util import _normalize_date_prefix, bind_deps
 
 logger = logging.getLogger("Vultron")
 
@@ -40,10 +40,7 @@ restore_entities_from_cache = None
 
 def init(**deps) -> None:
     """Zależności z vultron.py, tylko nazwy z _DEPS."""
-    unknown = set(deps) - set(_DEPS)
-    if unknown:
-        raise TypeError(f"nieznane zależności: {sorted(unknown)}")
-    globals().update(deps)
+    bind_deps(globals(), _DEPS, deps)
 
 
 # ────────────────────────────────────────────────

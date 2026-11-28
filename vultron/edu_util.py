@@ -430,3 +430,11 @@ def _normalize_date_prefix(raw) -> str | None:
 
     return candidate
 
+
+def bind_deps(namespace: dict, allowed: tuple[str, ...], deps: dict) -> None:
+    """Zależności z vultron.py dla modułu edu_* (jego init()): tylko nazwy z `allowed`,
+    literówka w nazwie = TypeError, a nie cicho niewstrzyknięta zależność."""
+    unknown = set(deps) - set(allowed)
+    if unknown:
+        raise TypeError(f"nieznane zależności: {sorted(unknown)}")
+    namespace.update(deps)

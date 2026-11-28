@@ -11,7 +11,6 @@ import pytest
 
 import edu_auth
 import edu_loop
-from conftest import patch_edu
 
 real_asyncio = asyncio
 
@@ -38,12 +37,12 @@ def loop_env(v, monkeypatch):
         wait_for=fake_wait_for, to_thread=real_asyncio.to_thread, TimeoutError=real_asyncio.TimeoutError))
     for name in ("restore_entities_from_cache", "check_and_restore", "_run_size_monitor",
                  "_run_retention_if_due"):
-        patch_edu(monkeypatch, v, name, anoop)
-    patch_edu(monkeypatch, v, "_publish_status", status)
-    patch_edu(monkeypatch, v, "_try_reuse_cached_session", lambda: None)
-    patch_edu(monkeypatch, v, "_test_mode", True)
-    patch_edu(monkeypatch, v, "MOBILE_API", False)
-    patch_edu(monkeypatch, v, "_cycle_wait", lambda mobile_ok: 60)
+        monkeypatch.setattr(edu_loop, name, anoop)
+    monkeypatch.setattr(edu_loop, "_publish_status", status)
+    monkeypatch.setattr(edu_loop, "_try_reuse_cached_session", lambda: None)
+    monkeypatch.setattr(edu_loop, "_test_mode", True)
+    monkeypatch.setattr(edu_loop, "MOBILE_API", False)
+    monkeypatch.setattr(edu_loop, "_cycle_wait", lambda mobile_ok: 60)
     return calls
 
 
@@ -57,8 +56,8 @@ def _rejecting_auth(calls, stop_event=None, stop_on=None):
 
 
 def test_login_rejected_twice_stops_addon(v, monkeypatch, loop_env):
-    patch_edu(monkeypatch, v, "IS_ADDON", True)
-    patch_edu(monkeypatch, v, "run_diary_auth", _rejecting_auth(loop_env))
+    monkeypatch.setattr(edu_loop, "IS_ADDON", True)
+    monkeypatch.setattr(edu_loop, "run_diary_auth", _rejecting_auth(loop_env))
     stop = real_asyncio.Event()
     real_asyncio.run(real_asyncio.wait_for(edu_loop.run(stop), timeout=5))
     assert loop_env["auth"] == v.LOGIN_REJECTED_STOP_AFTER == 2
@@ -67,8 +66,8 @@ def test_login_rejected_twice_stops_addon(v, monkeypatch, loop_env):
 
 
 def test_login_rejected_twice_docker_waits_for_sigterm(v, monkeypatch, loop_env):
-    patch_edu(monkeypatch, v, "IS_ADDON", False)
-    patch_edu(monkeypatch, v, "run_diary_auth", _rejecting_auth(loop_env))
+    monkeypatch.setattr(edu_loop, "IS_ADDON", False)
+    monkeypatch.setattr(edu_loop, "run_diary_auth", _rejecting_auth(loop_env))
 
     async def scenario():
         stop = real_asyncio.Event()
@@ -87,7 +86,7 @@ def test_login_rejected_twice_docker_waits_for_sigterm(v, monkeypatch, loop_env)
 
 
 def test_failed_logins_back_off(v, monkeypatch, loop_env, caplog):
-    patch_edu(monkeypatch, v, "IS_ADDON", True)
+    monkeypatch.setattr(edu_loop, "IS_ADDON", True)
     stop = real_asyncio.Event()
 
     def auth():   # logowanie nieudane (nie odrzucone): bez zatrzymania, z backoffem
@@ -95,7 +94,7 @@ def test_failed_logins_back_off(v, monkeypatch, loop_env, caplog):
         if loop_env["auth"] == 3:
             stop.set()
         return None, None, None
-    patch_edu(monkeypatch, v, "run_diary_auth", auth)
+    monkeypatch.setattr(edu_loop, "run_diary_auth", auth)
     with caplog.at_level(logging.WARNING, logger="Vultron"):
         real_asyncio.run(real_asyncio.wait_for(edu_loop.run(stop), timeout=5))
     assert loop_env["auth"] == 3

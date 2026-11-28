@@ -398,9 +398,10 @@ def _run_gpe_loop(v, monkeypatch, published, *, is_addon, outcomes, expect_calls
 
     monkeypatch.setattr(gdansk, "authenticate", fake_auth)
     monkeypatch.setattr(gdansk, "snapshot", lambda modules, messages, config: ([], []))
-    patch_edu(monkeypatch, v, "asyncio", proxy)
-    patch_edu(monkeypatch, v, "IS_ADDON", is_addon)
-    patch_edu(monkeypatch, v, "_test_mode", True)
+    # Pętla GPE jest w vultron.py: podmiana tylko tam.
+    monkeypatch.setattr(v, "asyncio", proxy)
+    monkeypatch.setattr(v, "IS_ADDON", is_addon)
+    monkeypatch.setattr(v, "_test_mode", True)
     for name in ("_become_child_subreaper", "_log_timezone_info", "copy_resources", "run_setup_ui"):
         monkeypatch.setattr(v, name, lambda *a, **k: None)
     for name in ("restore_entities_from_cache", "_run_size_monitor", "check_and_restore"):
@@ -718,10 +719,10 @@ def test_mobile_messages_through_web_sync(v, db, monkeypatch):
 
 
 def test_mobile_relogin_is_rate_limited(v, monkeypatch):
-    patch_edu(monkeypatch, v, "_mobile_relogin_at", None)
+    monkeypatch.setattr(edu_mobile, "_mobile_relogin_at", None)
     assert edu_mobile._mobile_relogin() == "relogin"
     assert edu_mobile._mobile_relogin() == "web"
-    patch_edu(monkeypatch, v, "_mobile_relogin_at", v.time.monotonic() - edu_mobile.MOBILE_RELOGIN_EVERY - 1)
+    monkeypatch.setattr(edu_mobile, "_mobile_relogin_at", v.time.monotonic() - edu_mobile.MOBILE_RELOGIN_EVERY - 1)
     assert edu_mobile._mobile_relogin() == "relogin"
 
 
@@ -731,10 +732,10 @@ def test_mobile_cycle_end_to_end(v, published, db, monkeypatch, caplog):
         "mobile/messages/received/byBox": [{"Id": "m-1", "SentAt": "2026-11-01T10:00:00", "ReadAt": None,
                                             "Subject": "T", "Sender": {"Name": "N"}, "Content": "x"}]})
     pupils = [(bridge.client, bridge.pupil, bridge.account, "warszawa")]
-    patch_edu(monkeypatch, v, "_mobile_prepare", lambda http, *_: ("ok", pupils))
+    monkeypatch.setattr(edu_mobile, "_mobile_prepare", lambda http, *_: ("ok", pupils))
     patch_edu(monkeypatch, v, "_try_reuse_cached_session", lambda **_: None)
-    patch_edu(monkeypatch, v, "_mobile_web_refresh_at", v.time.monotonic())   # przeglądarka już była dziś
-    patch_edu(monkeypatch, v, "_mobile_web_had_session", None)
+    monkeypatch.setattr(edu_mobile, "_mobile_web_refresh_at", v.time.monotonic())   # przeglądarka już była dziś
+    monkeypatch.setattr(edu_mobile, "_mobile_web_had_session", None)
     sent = {}
     patch_edu(monkeypatch, v, "publish_sensor_sync", lambda e, st, n, a: sent.update({e: st}))
     with caplog.at_level("INFO", logger=v.logger.name):
@@ -749,7 +750,7 @@ def test_mobile_cycle_end_to_end(v, published, db, monkeypatch, caplog):
 @pytest.mark.parametrize("state", ["web", "relogin"])
 def test_mobile_cycle_passes_through_fallback_states(v, monkeypatch, state):
     monkeypatch.syspath_prepend(str(SRC.parent))
-    patch_edu(monkeypatch, v, "_mobile_prepare", lambda http, *_: (state, []))
+    monkeypatch.setattr(edu_mobile, "_mobile_prepare", lambda http, *_: (state, []))
     assert asyncio.run(edu_mobile._mobile_cycle(None)) == state
 
 
@@ -757,7 +758,7 @@ def test_mobile_prepare_states(v, tmp_path, monkeypatch):
     import hebe
     monkeypatch.syspath_prepend(str(SRC.parent))
     patch_edu(monkeypatch, v, "HEBE_DEVICE_PATH", str(tmp_path / "hebe_device.json"))
-    patch_edu(monkeypatch, v, "_mobile_relogin_at", None)
+    monkeypatch.setattr(edu_mobile, "_mobile_relogin_at", None)
     assert edu_mobile._mobile_prepare(None)[0] == "relogin"                  # brak urządzenia
     assert edu_mobile._mobile_prepare(None)[0] == "web"                      # drugi raz w 6 h: bez Chromium
     device = hebe.Device.new()
@@ -774,7 +775,7 @@ def test_mobile_prepare_states(v, tmp_path, monkeypatch):
     assert state == "ok" and [p[1].pupil_id for p in pupils] == [7]
     assert edu_mobile._mobile_prepare(http_with(lambda r: _env(envelope=[inactive])))[0] == "web"
     assert edu_mobile._mobile_prepare(http_with(lambda r: httpx.Response(500)))[0] == "web"
-    patch_edu(monkeypatch, v, "_mobile_relogin_at", None)
+    monkeypatch.setattr(edu_mobile, "_mobile_relogin_at", None)
     assert edu_mobile._mobile_prepare(http_with(lambda r: _env(code=154)))[0] == "relogin"
 
 
@@ -783,7 +784,7 @@ def test_mobile_web_session_refreshes_at_most_daily(v, monkeypatch):
     fresh = ([{"slug": "jan_kowalski"}], [], [{"name": "c", "value": "1"}])
     patch_edu(monkeypatch, v, "_try_reuse_cached_session", lambda **_: None)
     patch_edu(monkeypatch, v, "run_diary_auth", lambda: (calls.append(1), fresh)[1])
-    patch_edu(monkeypatch, v, "_mobile_web_refresh_at", None)
+    monkeypatch.setattr(edu_mobile, "_mobile_web_refresh_at", None)
     assert asyncio.run(edu_mobile._mobile_web_session()) == fresh
     assert asyncio.run(edu_mobile._mobile_web_session()) is None          # w ciągu doby: bez przeglądarki
     assert len(calls) == 1
@@ -802,7 +803,7 @@ def test_mobile_web_session_failures_do_not_stop(v, monkeypatch, outcome):
         return None, None, None
     patch_edu(monkeypatch, v, "_try_reuse_cached_session", lambda **_: None)
     patch_edu(monkeypatch, v, "run_diary_auth", auth)
-    patch_edu(monkeypatch, v, "_mobile_web_refresh_at", None)
+    monkeypatch.setattr(edu_mobile, "_mobile_web_refresh_at", None)
     assert asyncio.run(edu_mobile._mobile_web_session()) is None
 
 
@@ -812,8 +813,8 @@ def test_mobile_web_session_expired_file_probed_once(v, tmp_path, monkeypatch):
     pkl.write_text("{}")
     probes = []
     patch_edu(monkeypatch, v, "VUL_PKL", str(pkl))
-    patch_edu(monkeypatch, v, "_mobile_web_expired", None)
-    patch_edu(monkeypatch, v, "_mobile_web_refresh_at", v.time.monotonic())
+    monkeypatch.setattr(edu_mobile, "_mobile_web_expired", None)
+    monkeypatch.setattr(edu_mobile, "_mobile_web_refresh_at", v.time.monotonic())
     patch_edu(monkeypatch, v, "_try_reuse_cached_session", lambda **kw: probes.append(kw) and None)
     for _ in range(3):
         assert asyncio.run(edu_mobile._mobile_web_session()) is None
@@ -825,8 +826,8 @@ def test_mobile_web_session_expired_file_probed_once(v, tmp_path, monkeypatch):
 
 def test_mobile_web_refresh_disabled_never_starts_browser(v, monkeypatch, caplog):
     patch_edu(monkeypatch, v, "MOBILE_WEB_REFRESH", False)
-    patch_edu(monkeypatch, v, "_mobile_web_refresh_at", None)
-    patch_edu(monkeypatch, v, "_mobile_web_had_session", None)
+    monkeypatch.setattr(edu_mobile, "_mobile_web_refresh_at", None)
+    monkeypatch.setattr(edu_mobile, "_mobile_web_had_session", None)
     patch_edu(monkeypatch, v, "_try_reuse_cached_session", lambda **_: None)
     patch_edu(monkeypatch, v, "run_diary_auth", lambda: pytest.fail("przeglądarka mimo mobile_web_refresh: false"))
     assert asyncio.run(edu_mobile._mobile_web_session()) is None
@@ -838,8 +839,8 @@ def test_mobile_web_refresh_disabled_never_starts_browser(v, monkeypatch, caplog
 
 def test_mobile_web_state_logged_on_change_only(v, monkeypatch, caplog):
     patch_edu(monkeypatch, v, "MOBILE_WEB_REFRESH", True)
-    patch_edu(monkeypatch, v, "_mobile_web_had_session", None)
-    patch_edu(monkeypatch, v, "_mobile_web_refresh_at", v.time.monotonic() - 20 * 3600)
+    monkeypatch.setattr(edu_mobile, "_mobile_web_had_session", None)
+    monkeypatch.setattr(edu_mobile, "_mobile_web_refresh_at", v.time.monotonic() - 20 * 3600)
     with caplog.at_level("INFO", logger=v.logger.name):
         for state in (True, True, False, False, True):
             edu_mobile._log_mobile_web_state(state)
@@ -908,7 +909,7 @@ def test_mobile_prepare_skips_second_account_with_same_name(v, tmp_path, monkeyp
 
 
 def test_school_match_report_logs_only_yes_no(v, monkeypatch, caplog):
-    patch_edu(monkeypatch, v, "_school_match_reported", False)
+    monkeypatch.setattr(edu_mobile, "_school_match_reported", False)
     account = {"Pupil": {"FirstName": "Jan", "Surname": "Kowalski"}, "Journal": {"Id": 987654},
                "ConstituentUnit": {"Name": "Szkoła Podstawowa nr 1", "Short": "SP1"},
                "Unit": {"Name": "Zespół Szkół", "Short": "ZS"}, "ClassDisplay": "3a"}
@@ -927,7 +928,7 @@ def test_school_match_report_logs_only_yes_no(v, monkeypatch, caplog):
 def test_kindergarten_shadow_once_a_day(v, monkeypatch, caplog):
     monkeypatch.syspath_prepend(str(SRC.parent))
     import hebe_web
-    patch_edu(monkeypatch, v, "_kindergarten_shadow_at", None)
+    monkeypatch.setattr(edu_mobile, "_kindergarten_shadow_at", None)
     monkeypatch.setattr(hebe_web, "kindergarten_shadow", lambda client, pupil, today: ["obecność: 2 rek."])
     monkeypatch.setattr(hebe_web, "account_shape", lambda account, pupil: "dziennik: tak")
     kid = (None, None, {}, "warszawa")
@@ -945,10 +946,10 @@ def test_mobile_interval(v, value, expected):
 
 
 def test_cycle_wait(v, monkeypatch):
-    patch_edu(monkeypatch, v, "MOBILE_INTERVAL", 15)
+    monkeypatch.setattr(edu_loop, "MOBILE_INTERVAL", 15)
     waits = {edu_loop._cycle_wait(True) for _ in range(300)}
     assert min(waits) >= 15 * 60 - 120 and max(waits) <= 15 * 60 + 120
-    patch_edu(monkeypatch, v, "MOBILE_INTERVAL", 10)
+    monkeypatch.setattr(edu_loop, "MOBILE_INTERVAL", 10)
     assert min(edu_loop._cycle_wait(True) for _ in range(300)) >= 600          # nigdy poniżej minimum
     web = {edu_loop._cycle_wait(False) for _ in range(300)}
     assert min(web) >= 2400 and max(web) <= 3600
@@ -1148,9 +1149,9 @@ class _FakeButton:
 def _run_submit(v, monkeypatch, start, antibot_s, result="left"):
     """_submit_totp na atrapach: antybot (czekanie na btLogOn) trwa antibot_s sekund."""
     key = v._totp_key(_RFC6238_B32)
-    patch_edu(monkeypatch, v, "TOTP_KEY", key)
+    monkeypatch.setattr(edu_auth, "TOTP_KEY", key)
     clock = _FakeClock(start)
-    patch_edu(monkeypatch, v, "time", clock)
+    monkeypatch.setattr(edu_auth, "time", clock)
     field, button = _FakeField(), _FakeButton()
 
     def wait_button():
@@ -1244,7 +1245,7 @@ def test_submit_totp_no_answer_is_not_login_rejected(v, monkeypatch, result):
 
 
 def test_submit_totp_without_secret_fails_clearly(v, monkeypatch):
-    patch_edu(monkeypatch, v, "TOTP_KEY", None)
+    monkeypatch.setattr(edu_auth, "TOTP_KEY", None)
     with pytest.raises(edu_auth.LoginRejected, match="totp_secret"):
         edu_auth._submit_totp(driver=None, wait=None)
 
@@ -1432,7 +1433,7 @@ def _run_loop(v, monkeypatch, ws, helper_exists):
     monkeypatch.setattr(v.httpx, "get", lambda *a, **k: SimpleNamespace(
         status_code=200 if helper_exists else 404))
     handled = []
-    patch_edu(monkeypatch, v, "handle_zadanie", handled.append)
+    monkeypatch.setattr(edu_messages, "handle_zadanie", handled.append)
     v._kanal_stop.clear()
     try:
         edu_messages._kanal_loop()
@@ -1497,8 +1498,8 @@ def test_in_source_tags_only_its_task(v):
 
 
 def test_mobile_messages_warning_after_repeats_and_once_a_day(v, monkeypatch, caplog):
-    patch_edu(monkeypatch, v, "_mobile_messages_failed_cycles", 0)
-    patch_edu(monkeypatch, v, "_mobile_messages_warned_at", None)
+    monkeypatch.setattr(edu_mobile, "_mobile_messages_failed_cycles", 0)
+    monkeypatch.setattr(edu_mobile, "_mobile_messages_warned_at", None)
     clock = [1000.0]
     monkeypatch.setattr(v.time, "monotonic", lambda: clock[0])
     with caplog.at_level("WARNING", logger=v.logger.name):
@@ -1702,7 +1703,7 @@ def test_try_reuse_cached_session_rejects_unusable_cache(v, tmp_path, monkeypatc
     if data and data.get("saved_at") == "OLD":
         data["saved_at"] = _fresh(hours=edu_auth.SESSION_CACHE_MAX_AGE_HOURS + 0.5)
     _write_session(tmp_path, monkeypatch, v, data, raw)
-    patch_edu(monkeypatch, v, "_probe_dziennik_session", lambda *a: pytest.fail("probe mimo złego cache"))
+    monkeypatch.setattr(edu_auth, "_probe_dziennik_session", lambda *a: pytest.fail("probe mimo złego cache"))
     assert edu_auth._try_reuse_cached_session() is None
 
 
@@ -1726,7 +1727,7 @@ def test_try_reuse_cached_session_probes_each_city_once(v, tmp_path, monkeypatch
     _write_session(tmp_path, monkeypatch, v, {"saved_at": _fresh(tz=tz), "students": [_STUDENT, other],
                                               "przedszkolaki": [kid], "cookies": cookies})
     probes, sessions = [], []
-    patch_edu(monkeypatch, v, "_probe_dziennik_session", lambda d, c, ck: probes.append((d, c)) or True)
+    monkeypatch.setattr(edu_auth, "_probe_dziennik_session", lambda d, c, ck: probes.append((d, c)) or True)
 
     def wiad(d, c, ck):
         sessions.append(_WiadSession())
@@ -1743,7 +1744,7 @@ def test_try_reuse_cached_session_probes_each_city_once(v, tmp_path, monkeypatch
 def test_try_reuse_cached_session_expired_city(v, tmp_path, monkeypatch, probe_ok, wiad_ok):
     _write_session(tmp_path, monkeypatch, v, {"saved_at": _fresh(), "students": [_STUDENT],
                                               "cookies": [{"name": "c", "value": "1"}]})
-    patch_edu(monkeypatch, v, "_probe_dziennik_session", lambda *a: probe_ok)
+    monkeypatch.setattr(edu_auth, "_probe_dziennik_session", lambda *a: probe_ok)
     patch_edu(monkeypatch, v, "_build_wiadomosci_session", lambda *a: _WiadSession() if wiad_ok else None)
     assert edu_auth._try_reuse_cached_session() is None
 

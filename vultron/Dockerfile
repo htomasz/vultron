@@ -7,7 +7,7 @@ LABEL \
     io.hass.description="TotalnieNIEzaawansowana integracja z EduVulcan.pl (Sydharb)" \
     io.hass.arch="amd64|aarch64" \
     io.hass.type="addon" \
-    io.hass.version="9.0.0.21" \
+    io.hass.version="9.0.0.22" \
     maintainer="htomasz"
 
 ENV PYTHONUNBUFFERED=1

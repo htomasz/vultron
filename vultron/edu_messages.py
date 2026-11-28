@@ -18,7 +18,7 @@ from websocket import create_connection
 
 from edu_auth import _build_wiadomosci_session
 from edu_db import db_session_sync
-from edu_util import _cut_utf8, _fit_messages, _txt, clean_html
+from edu_util import _cut_utf8, _fit_messages, _txt, bind_deps, clean_html
 
 logger = logging.getLogger("Vultron")
 
@@ -31,10 +31,7 @@ HA_URL = HA_WS_URL = HA_TOKEN = HA_HEADERS = None
 
 def init(**deps) -> None:
     """Zależności z vultron.py, tylko nazwy z _DEPS."""
-    unknown = set(deps) - set(_DEPS)
-    if unknown:
-        raise TypeError(f"nieznane zależności: {sorted(unknown)}")
-    globals().update(deps)
+    bind_deps(globals(), _DEPS, deps)
 
 
 # ────────────────────────────────────────────────

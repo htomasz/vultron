@@ -72,14 +72,15 @@ Wersje i wydania robi opiekun, więc w PR nie zmieniaj numeru wersji.
 
 | Plik / katalog | Co to jest |
 |---|---|
-| `vultron/vultron.py` | Główny dodatek: logowanie Selenium, pobieranie z eduVULCAN, encje w HA. |
+| `vultron/vultron.py` | Start dodatku, konfiguracja, baza, publikacja encji w HA, wybór dostawcy. Kod, który wykonuje też GPE, jest zamrożony (`tests/test_gpe_frozen.py`); zmiana tylko świadomie, z `python tests/test_gpe_frozen.py --update`. |
+| `vultron/edu_*.py` | eduVULCAN: `edu_loop` (pętla), `edu_auth` (logowanie, 2FA, sesja), `edu_school`, `edu_preschool`, `edu_messages`, `edu_mobile`, wspólne `edu_util`, `edu_db`, `edu_api`. Nie importują `vultron`; zależności dostają przez `init()` z `vultron._edu_bind()`. |
 | `vultron/gdansk.py` | Dostawca GPE Gdańsk, osobna ścieżka logowania. |
 | `vultron/hebe.py` | Klient API mobilnego eduVULCAN (opcja `mobile_api`): klucz urządzenia, podpis, rejestracja, konta. |
 | `vultron/hebe_web.py` | Most: dane z API mobilnego w formacie odpowiedzi stron WWW dla istniejących fetcherów. |
 | `vultron/vultron-*.js` | Karty Lovelace. |
 | `vultron/Dockerfile` | Obraz na przypiętym Alpine (wersja + digest). Podbija go Dependabot. |
 | `vultron/requirements.in` / `requirements.txt` | Zależności Pythona: `.in` to lista główna, `.txt` pełna lista z hashami (generowana z `.in`). |
-| `tests/` | Testy Pythona i kart. |
+| `tests/` | Testy Pythona i kart. Lokalnie wszystko jak w CI: `scripts/ci-local.sh`. |
 
 ## Zasady, których się trzymamy
 

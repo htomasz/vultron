@@ -27,7 +27,7 @@ from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
-from edu_util import _url_for_log, slugify
+from edu_util import _url_for_log, bind_deps, slugify
 
 logger = logging.getLogger("Vultron")
 
@@ -38,10 +38,7 @@ CONFIG = MOBILE_API = TOTP_KEY = _get_driver = _hard_kill_service = None
 
 def init(**deps) -> None:
     """Zależności z vultron.py, tylko nazwy z _DEPS."""
-    unknown = set(deps) - set(_DEPS)
-    if unknown:
-        raise TypeError(f"nieznane zależności: {sorted(unknown)}")
-    globals().update(deps)
+    bind_deps(globals(), _DEPS, deps)
 
 
 def _session_cookies(cookies, domain: str) -> httpx.Cookies:

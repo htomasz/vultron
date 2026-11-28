@@ -15,7 +15,7 @@ from edu_api import _dicts, vulcan_client
 from edu_auth import _session_cookies
 from edu_db import _delete_missing, db_session
 from edu_messages import _fetch_przedszkole_wiadomosci
-from edu_util import _min_api_date, _safe_float, _safe_int, _txt, _zebrania_attrs
+from edu_util import _min_api_date, _safe_float, _safe_int, _txt, _zebrania_attrs, bind_deps
 
 logger = logging.getLogger("Vultron")
 
@@ -26,10 +26,7 @@ publish_sensor = db_connect = db_lock = HA_HEADERS = None
 
 def init(**deps) -> None:
     """Zależności z vultron.py, tylko nazwy z _DEPS."""
-    unknown = set(deps) - set(_DEPS)
-    if unknown:
-        raise TypeError(f"nieznane zależności: {sorted(unknown)}")
-    globals().update(deps)
+    bind_deps(globals(), _DEPS, deps)
 
 
 # ────────────────────────────────────────────────
