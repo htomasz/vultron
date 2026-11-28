@@ -3,11 +3,25 @@
 Zasada: jeden zły wpis z API pomija ten wpis, a nie całą sekcję. Cała odpowiedź
 w złym formacie (np. null zamiast listy) pomija sekcję jak błąd HTTP i zostawia
 stare dane; nie jest traktowana jak pusta lista (to skasowałoby wpisy z bazy).
-Nie importuje vultron.
+Tu też klient HTTP stron WWW dziennika (vulcan_client). Nie importuje vultron.
 """
 import logging
 
+import httpx
+
 logger = logging.getLogger("Vultron")
+
+# Najwyżej tyle równoczesnych połączeń do Vulcana na klienta (jeden uczeń).
+# Bez limitu jeden cykl to ~40 zapytań naraz (8 sekcji, frekwencja per przedmiot,
+# szczegóły terminarza). Kolejka czeka na wolne połączenie bez limitu czasu
+# (pool=None); każde zapytanie nadal ma swój timeout.
+MAX_PARALLEL = 5
+
+
+def vulcan_client(cookies) -> httpx.AsyncClient:
+    """Klient stron WWW dziennika jednego ucznia, z limitem równoczesnych połączeń."""
+    return httpx.AsyncClient(cookies=cookies, timeout=httpx.Timeout(20, pool=None),
+                             limits=httpx.Limits(max_connections=MAX_PARALLEL))
 
 
 def _dicts(items, what: str, name: str) -> list[dict]:

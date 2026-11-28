@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 import httpx
 
 from edu_auth import HEBE_DEVICE_PATH, VUL_PKL, LoginRejected, _session_cookies, _try_reuse_cached_session, run_diary_auth
+from edu_api import vulcan_client
 from edu_db import db_session
 from edu_messages import run_messages_sync
 from edu_preschool import sync_przedszkole_data
@@ -411,9 +412,8 @@ async def _mobile_cycle(ha: httpx.AsyncClient) -> str:
                     web_ok = s["slug"] in web_by_slug
                     web_client = None
                     if web_ok:
-                        web_client = httpx.AsyncClient(
-                            cookies=_session_cookies(s.get("city_cookies") or fallback_cookies, s["domain"]),
-                            timeout=20)
+                        web_client = vulcan_client(
+                            _session_cookies(s.get("city_cookies") or fallback_cookies, s["domain"]))
                     try:
                         if web_client is not None:
                             # Kontekst miasta na serwerze stron WWW (jak w sync_diary_data).

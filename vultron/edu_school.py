@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 
-from edu_api import _dicts, _json
+from edu_api import _dicts, _json, vulcan_client
 from edu_auth import _session_cookies
 from edu_db import _delete_missing, db_session
 from edu_util import (
@@ -1120,7 +1120,7 @@ async def sync_diary_data(students: list, cookies: list) -> None:
             base = f"https://uczen.{s.get('domain') or 'eduvulcan.pl'}/{s['city']}"
             student_cookies = _session_cookies(s.get("city_cookies") or fallback_cookies,
                                                s.get("domain") or "eduvulcan.pl")
-            async with httpx.AsyncClient(cookies=student_cookies, timeout=20) as client:
+            async with vulcan_client(student_cookies) as client:
 
                 # Wymuszenie kontekstu miasta na serwerze - bez tego sesja bywa
                 # zablokowana na poprzednim uczniu (błędy 403).

@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 
 import httpx
 
-from edu_api import _dicts
+from edu_api import _dicts, vulcan_client
 from edu_auth import _session_cookies
 from edu_db import _delete_missing, db_session
 from edu_messages import _fetch_przedszkole_wiadomosci
@@ -752,7 +752,7 @@ async def sync_przedszkole_data(przedszkolaki: list, cookies: list) -> None:
             base = f"https://uczen.{s.get('domain') or 'eduvulcan.pl'}/{s['city']}"
             student_cookies = _session_cookies(s.get("city_cookies") or fallback_cookies,
                                                s.get("domain") or "eduvulcan.pl")
-            async with httpx.AsyncClient(cookies=student_cookies, timeout=20) as client:
+            async with vulcan_client(student_cookies) as client:
 
                 # Wymuszenie kontekstu miasta - jak w sync_diary_data.
                 try:
