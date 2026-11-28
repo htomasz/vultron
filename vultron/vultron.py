@@ -33,7 +33,7 @@ from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 from websocket import create_connection
-from edu_api import _dicts
+from edu_api import _dicts, _json
 from edu_db import _delete_missing, db_session, db_session_sync
 from edu_util import (
     _cut_utf8, _date_or_empty, _fit_attr_list, _fit_messages, _fold_pl, _min_api_date,
@@ -1804,11 +1804,11 @@ async def _fetch_grades(client: httpx.AsyncClient, ha: httpx.AsyncClient,
         logger.warning("[%s] błąd okresów: %d", name, res_per.status_code)
         return
 
-    for period in res_per.json():
+    for period in _dicts(_json(res_per, "okresy", name), "okresy", name):
         try:
             p_id  = str(period["id"])
-            p_num = period["numerOkresu"]
-        except (KeyError, TypeError) as e:
+            p_num = int(period["numerOkresu"])
+        except (KeyError, TypeError, ValueError) as e:
             logger.warning("[%s] pominięto niepoprawny okres klasyfikacyjny: %s", name, e)
             continue
 
@@ -1833,22 +1833,33 @@ async def _fetch_grades(client: httpx.AsyncClient, ha: httpx.AsyncClient,
             existing_entries = {(r[0], r[1], r[2]) for r in cur.fetchall()}
 
             rows_to_insert: list[tuple] = []
-            oceny_json = res_g.json()
+            oceny_json = _json(res_g, "oceny", name)
+            przedmioty = oceny_json.get("ocenyPrzedmioty") if isinstance(oceny_json, dict) else None
+            # Zła odpowiedź: pomijamy okres, zapisane oceny i sensor zostają.
+            if not isinstance(oceny_json, dict) or not isinstance(przedmioty, (list, type(None))):
+                logger.warning("[%s] oceny P%s: nieoczekiwany format odpowiedzi - pomijam", name, p_num)
+                continue
+            ustawienia = oceny_json.get("ustawienia")
             # Brak klucza = traktujemy jak włączone (średnia z API wiążąca).
-            srednie_wlaczone = (oceny_json.get("ustawienia") or {}).get("isSredniaAndPunkty") is not False
-            for p_item in (oceny_json.get("ocenyPrzedmioty") or[]):
-                subj = p_item.get("przedmiotNazwa", "Inne")
+            srednie_wlaczone = (ustawienia if isinstance(ustawienia, dict) else {}).get("isSredniaAndPunkty") is not False
+            for p_item in _dicts(przedmioty, "oceny: przedmioty", name):
+                subj = p_item.get("przedmiotNazwa")
+                subj = "Inne" if subj is None else _txt(subj)
+                # Kolumny i oceny tylko jako słowniki (też dla _subject_summary).
+                kolumny = [dict(k, oceny=_dicts(k.get("oceny"), "oceny cząstkowe", name))
+                           for k in _dicts(p_item.get("kolumnyOcenyCzastkowe"), "kolumny ocen", name)]
+                p_item = dict(p_item, kolumnyOcenyCzastkowe=kolumny)
                 # oceny okresowe i proponowane przedmiotu
                 subj_periodic[subj] = {
-                    "proponowana": (p_item.get("proponowanaOcenaOkresowa") or "").strip() or None,
-                    "okresowa":    (p_item.get("ocenaOkresowa") or "").strip() or None,
+                    "proponowana": _txt(p_item.get("proponowanaOcenaOkresowa")).strip() or None,
+                    "okresowa":    _txt(p_item.get("ocenaOkresowa")).strip() or None,
                 }
                 # przedmiot bez ocen cząstkowych (np. Zachowanie) też trafia na listę
                 subjects[subj] = _subject_summary(p_item, srednie_wlaczone)
-                for kol in (p_item.get("kolumnyOcenyCzastkowe") or[]):
+                for kol in kolumny:
                     id_k = str(kol.get("idKolumny", "0"))
                     desc = f"{kol.get('kategoriaKolumny') or ''}: {kol.get('nazwaKolumny') or ''}".strip(": ")
-                    for o in (kol.get("oceny") or[]):
+                    for o in kol["oceny"]:
                         v, dt = str(o.get("wpis", "")), str(o.get("dataOceny", ""))
                         if (id_k, v, dt) not in existing_entries:
                             new_g += 1
@@ -1986,23 +1997,24 @@ async def _fetch_schedule(client: httpx.AsyncClient, ha: httpx.AsyncClient,
         logger.warning("[%s] błąd planu: %d", name, res_plan.status_code)
         return
 
-    _lessons = res_plan.json()
+    _lessons = _json(res_plan, "plan", name)
     if not isinstance(_lessons, list):
         logger.warning("[%s] Nieoczekiwany format planu zajęć", name)
         return
+    _lessons = _dicts(_lessons, "plan", name)
 
     student_jednostki = set()
     for lesson in _lessons:
         jid = lesson.get("idJednostkaSkladowa")
-        if jid is not None:
+        if isinstance(jid, (int, str)):
             student_jednostki.add(jid)
 
     _free_days = []
     free_fetch_ok = False
     if not isinstance(res_free, Exception) and res_free.status_code == 200:
-        _free_days_raw = res_free.json()
+        _free_days_raw = _json(res_free, "dni wolne", name)
         if isinstance(_free_days_raw, list):
-            _free_days = _free_days_raw
+            _free_days = _dicts(_free_days_raw, "dni wolne", name)
             free_fetch_ok = True
     elif isinstance(res_free, Exception):
         logger.warning("[%s] błąd dni wolnych (wyjątek): %s", name, res_free)
@@ -2118,12 +2130,13 @@ async def _fetch_schedule(client: httpx.AsyncClient, ha: httpx.AsyncClient,
         lessons_to_insert: list[tuple] = []
         for lesson in _lessons:
             st  = MAPA_STATUSOW.get(_safe_int(lesson.get("adnotacja")), "")
-            inf = " ".join((c.get("informacjeNieobecnosc") or "").lower() for c in (lesson.get("zmiany") or[]))
+            inf = " ".join(_txt(c.get("informacjeNieobecnosc")).lower()
+                           for c in _dicts(lesson.get("zmiany"), "zmiany planu", name))
             # ODWOL tylko, gdy adnotacja nie dała już dokładniejszego statusu
             # (ZAST/PRZEN/NIEOB).
             if not st and ("zwolnieni" in inf or "okienko" in inf):
                 st = "ODWOL"
-            data_raw   = lesson.get("data", "")
+            data_raw   = _txt(lesson.get("data"))
             godz_od    = lesson.get("godzinaOd", "T00:00")
             godz_do    = lesson.get("godzinaDo", "T00:00")
             # Domyślna wartość chroni tylko przed brakiem klucza; wartość bez "T"
@@ -2140,12 +2153,12 @@ async def _fetch_schedule(client: httpx.AsyncClient, ha: httpx.AsyncClient,
                 (
                     # W kluczu są też przedmiot i prowadzący: przy zamianach API zwraca
                     # dwie lekcje z tą samą godziną startu, a jedna by nadpisała drugą.
-                    f"{slug}_{data_raw}_{godz_od}_{lesson.get('przedmiot') or ''}_{lesson.get('prowadzacy') or ''}",
+                    f"{slug}_{data_raw}_{godz_od}_{_txt(lesson.get('przedmiot'))}_{_txt(lesson.get('prowadzacy'))}",
                     slug,
                     data_raw.split("T")[0],
                     f"{godz_od.split('T')[1][:5]}-{godz_do.split('T')[1][:5]}",
-                    lesson.get("przedmiot") or "Zajęcia",
-                    lesson.get("sala") or "", lesson.get("prowadzacy") or "", st,
+                    _txt(lesson.get("przedmiot")) or "Zajęcia",
+                    _txt(lesson.get("sala")), _txt(lesson.get("prowadzacy")), st,
                 )
             )
         if lessons_to_insert:
@@ -2180,22 +2193,22 @@ async def _fetch_schedule(client: httpx.AsyncClient, ha: httpx.AsyncClient,
         free_to_insert: list[tuple] = []
         for fd in _free_days:
             wszystkie = fd.get("wszystkieSkladowe", False)
-            jednostki = fd.get("jednostkiSkladowe") or []  # null = brak jednostek
+            jednostki = _dicts(fd.get("jednostkiSkladowe"), "dni wolne: jednostki", name)  # null = brak
             valid = wszystkie
             if not valid:
                 for j in jednostki:
-                    if j.get("id") in student_jednostki:
+                    if isinstance(j.get("id"), (int, str)) and j.get("id") in student_jednostki:
                         valid = True
                         break
             if valid:
                 # `or ""` zamiast domyślnej wartości: klucz z null dałby TypeError.
-                dt_od = (fd.get("dataOd") or "")[:10]
-                dt_do = (fd.get("dataDo") or "")[:10]
+                dt_od = _txt(fd.get("dataOd"))[:10]
+                dt_do = _txt(fd.get("dataDo"))[:10]
                 if dt_od and dt_do:
                     try:
                         curr_d = datetime.strptime(dt_od, "%Y-%m-%d")
                         end_d = datetime.strptime(dt_do, "%Y-%m-%d")
-                        nazwa = fd.get("nazwa") or ""
+                        nazwa = _txt(fd.get("nazwa"))
                         while curr_d <= end_d:
                             free_to_insert.append(
                                 (slug, curr_d.strftime("%Y-%m-%d"), nazwa)
@@ -2259,31 +2272,34 @@ async def _fetch_timetable(client: httpx.AsyncClient, ha: httpx.AsyncClient,
         logger.warning("[%s] błąd terminarza: %d", name, res.status_code)
         return
 
-    items = res.json()
+    items = _dicts(_json(res, "terminarz", name), "terminarz", name)
 
     # _detail robi zapytanie HTTP, więc działa poza db_lock; zwraca (szczegóły
     # pobrane?, wiersz), a zapis idzie jednym executemany pod krótkim lockiem.
     async def _detail(item: dict) -> tuple[bool, tuple] | None:
         item_id = item.get("id")
-        if not item_id:
+        if not item_id or isinstance(item_id, (list, dict, bool)):
             return None
-        ep = "ZadanieDomoweSzczegoly" if item.get("typ") == 4 else "SprawdzianSzczegoly"
+        typ = item.get("typ")
+        ep = "ZadanieDomoweSzczegoly" if typ == 4 else "SprawdzianSzczegoly"
 
         dj = {}
         szczegoly = False
         try:
             dr = await client.get(f"{base}/api/{ep}", params={"key": key, "id": item_id})
             if dr.status_code == 200:
-                dj = dr.json()
-                szczegoly = True
+                d = _json(dr, "szczegóły terminarza", name)
+                if isinstance(d, dict):
+                    dj = d
+                    szczegoly = True
         except httpx.RequestError as exc:
             logger.warning("[%s] błąd szczegółów terminarza %s: %s", name, item_id, exc)
 
-        data_str = dj.get("data") or item.get("data", "")
-        termin_str = dj.get("terminOdpowiedzi") or item.get("terminOdpowiedzi") or ""
+        data_str = _txt(dj.get("data") or item.get("data"))
+        termin_str = _txt(dj.get("terminOdpowiedzi") or item.get("terminOdpowiedzi"))
         data = termin_str if termin_str else data_str
 
-        raw_opis = (
+        raw_opis = _txt(
             dj.get("opis") or
             dj.get("temat") or
             dj.get("tresc") or
@@ -2297,12 +2313,12 @@ async def _fetch_timetable(client: httpx.AsyncClient, ha: httpx.AsyncClient,
         if czysty_opis == "Brak opisu" and "<iframe" in raw_opis.lower():
             czysty_opis = "[Wstawiono załącznik - sprawdź treść w oficjalnej aplikacji]"
 
-        przedmiot = dj.get("przedmiotNazwa") or item.get("przedmiotNazwa", "")
-        autor = dj.get("nauczycielImieNazwisko") or item.get("nauczycielImieNazwisko", "")
+        przedmiot = _txt(dj.get("przedmiotNazwa") or item.get("przedmiotNazwa"))
+        autor = _txt(dj.get("nauczycielImieNazwisko") or item.get("nauczycielImieNazwisko"))
 
         return szczegoly, (str(item_id), slug, data,
                            przedmiot,
-                           MAPA_TYP_TERMINARZA.get(item.get("typ"), "Inne"),
+                           MAPA_TYP_TERMINARZA.get(typ, "Inne") if isinstance(typ, int) else "Inne",
                            czysty_opis,
                            autor)
 
@@ -2371,9 +2387,7 @@ async def _fetch_remarks(client: httpx.AsyncClient, ha: httpx.AsyncClient,
     async with db_session(db_lock, db_connect) as conn:
         cur = conn.cursor()
         remarks_to_insert: list[tuple] = []
-        remarks_api = res.json()
-        if not isinstance(remarks_api, list):
-            remarks_api = []
+        remarks_api = _dicts(_json(res, "uwagi", name), "uwagi", name)
         for item in remarks_api:
             row = _remark_row(item, slug)
             if row is not None:
@@ -2439,12 +2453,18 @@ async def _fetch_frequency(client: httpx.AsyncClient, ha: httpx.AsyncClient,
     if not isinstance(przedmioty, list):
         przedmioty = []
 
-    per_subject_list =[p for p in przedmioty if isinstance(p, dict) and p.get("id", -1) != -1]
+    # id i nazwa trafiają do SQL i nazwy encji: tylko proste typy.
+    per_subject_list =[p for p in _dicts(przedmioty, "przedmioty (frekwencja)", name)
+                       if isinstance(p.get("id", -1), (int, str)) and not isinstance(p.get("id"), bool)
+                       and p.get("id", -1) != -1 and isinstance(p.get("nazwa"), str)]
     per_subject_results = await asyncio.gather(
         *[client.get(f"{base}/api/FrekwencjaStatystyki", params={"key": key, "idPrzedmiot": p["id"]})
           for p in per_subject_list],
         return_exceptions=True,
     )
+
+    def _is_num(v) -> bool:
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
 
     def _okres(okresy: list, numer: int):
         # WWW od 25.11.2026: [{"numerOkresu": 1, "wartosc": 282}, ...];
@@ -2459,7 +2479,7 @@ async def _fetch_frequency(client: httpx.AsyncClient, ha: httpx.AsyncClient,
     def _parse_rows(fsd: dict) -> list:
         # `or []` i sprawdzanie długości, bo "okresy" może być null albo krótsze niż 2.
         out = []
-        for row in (fsd.get("statystyki") or []):
+        for row in _dicts(fsd.get("statystyki"), "statystyki frekwencji", name):
             try:
                 okresy = row.get("okresy") or []
                 out.append({
@@ -2485,13 +2505,15 @@ async def _fetch_frequency(client: httpx.AsyncClient, ha: httpx.AsyncClient,
         today = now.strftime("%Y-%m-%d")
 
         if _http_ok(res_f):
-            recs = res_f.json()
+            recs = _json(res_f, "frekwencja", name)
             if isinstance(recs, dict):
-                recs = recs.get("oddzialy") or[]
+                recs = recs.get("oddzialy")
+            # Zła odpowiedź = brak nowych wpisów; zapisane zostają (nic nie kasujemy).
+            recs = _dicts(recs, "frekwencja", name)
             freq_to_insert: list[tuple] = []
             for fi in recs:
-                fi_data  = fi.get("data", "")
-                fi_godz  = fi.get("godzinaOd", "")
+                fi_data  = _txt(fi.get("data"))
+                fi_godz  = _txt(fi.get("godzinaOd"))
                 if fi_data and fi_godz:
                     # Godzina bez "T" (np. "08:00") dałaby IndexError w split("T")[1];
                     # pomijamy tylko ten wpis.
@@ -2520,10 +2542,18 @@ async def _fetch_frequency(client: httpx.AsyncClient, ha: httpx.AsyncClient,
         else:
             logger.warning("[%s] błąd frekwencji: %s", name, _http_err(res_f))
 
-        if _http_ok(res_fs):
-            fsd_all = res_fs.json()
+        fsd_all = _json(res_fs, "statystyki frekwencji", name) if _http_ok(res_fs) else None
+        if fsd_all is not None and not isinstance(fsd_all, dict):
+            logger.warning("[%s] statystyki frekwencji: oczekiwano obiektu, jest %s - pomijam",
+                           name, type(fsd_all).__name__)
+        if isinstance(fsd_all, dict):
             rows_all = _parse_rows(fsd_all)
             pct_all  = fsd_all.get("podsumowanie", 0)
+            if not _is_num(pct_all):
+                if pct_all is not None:
+                    logger.warning("[%s] statystyki frekwencji: podsumowanie %s - pomijam",
+                                   name, type(pct_all).__name__)
+                    pct_all = 0
 
             stats_to_insert: list[tuple] = [
                 (f"{slug}_-1_{today}", slug, today, -1, "Wszystkie",
@@ -2548,8 +2578,9 @@ async def _fetch_frequency(client: httpx.AsyncClient, ha: httpx.AsyncClient,
                 try:
                     fsd_p = res.json()
                     pct_p = fsd_p.get("podsumowanie")
-                    if pct_p is None:
-                        logger.debug("[%s] brak statystyk dla %s (podsumowanie=null), pomijam", name, p.get("nazwa"))
+                    if pct_p is None or not _is_num(pct_p):
+                        logger.debug("[%s] brak statystyk dla %s (podsumowanie=%r), pomijam",
+                                     name, p.get("nazwa"), type(pct_p).__name__)
                         continue
                     rows_p = _parse_rows(fsd_p)
                     stats_to_insert.append(
@@ -2574,7 +2605,7 @@ async def _fetch_frequency(client: httpx.AsyncClient, ha: httpx.AsyncClient,
                 )
 
             conn.commit()
-        else:
+        elif not _http_ok(res_fs):
             logger.warning("[%s] błąd statystyk: %s", name, _http_err(res_fs))
 
     if freq_ok:
@@ -2888,19 +2919,19 @@ async def _fetch_przedszkole_zebrania(client: httpx.AsyncClient, ha: httpx.Async
         async with db_session(db_lock, db_connect) as conn:
             cur = conn.cursor()
             meetings_to_insert: list[tuple] = []
-            for item in _zebrania:
+            for item in _dicts(_zebrania, "zebrania", name):
                 item_id_raw = item.get("id")
                 if item_id_raw is None or str(item_id_raw) == "":
                     continue
                 item_id = str(item_id_raw)
 
-                dt_raw = item.get("dataCzas") or ""
+                dt_raw = _txt(item.get("dataCzas"))
                 data_str = dt_raw.split("T")[0] if "T" in dt_raw else dt_raw
                 godz_str = dt_raw.split("T")[1][:5] if "T" in dt_raw else ""
 
-                sala   = item.get("sala") or ""
-                temat  = item.get("temat") or ""
-                agenda = item.get("agenda") or ""
+                sala   = _txt(item.get("sala"))
+                temat  = _txt(item.get("temat"))
+                agenda = _txt(item.get("agenda"))
                 online_raw = item.get("zebranieOnline")
                 online = (
                     str(online_raw)
@@ -3585,18 +3616,18 @@ async def _fetch_meetings(client: httpx.AsyncClient, ha: httpx.AsyncClient,
         async with db_session(db_lock, db_connect) as conn:
             cur = conn.cursor()
             meetings_to_insert: list[tuple] = []
-            for item in _zebrania:
+            for item in _dicts(_zebrania, "zebrania", name):
                 item_id_raw = item.get("id")
                 if item_id_raw is None or str(item_id_raw) == "":
                     continue
                 item_id = str(item_id_raw)
 
-                dt_raw = item.get("dataCzas") or ""
+                dt_raw = _txt(item.get("dataCzas"))
                 data_str = dt_raw.split("T")[0] if "T" in dt_raw else dt_raw
                 godz_str = dt_raw.split("T")[1][:5] if "T" in dt_raw else ""
 
-                sala   = item.get("sala") or ""
-                opis   = item.get("opis") or ""
+                sala   = _txt(item.get("sala"))
+                opis   = _txt(item.get("opis"))
                 online_raw = item.get("zebranieOnline")
                 online = (
                     str(online_raw)

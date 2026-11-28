@@ -21,3 +21,13 @@ def _dicts(items, what: str, name: str) -> list[dict]:
     if len(good) != len(items):
         logger.warning("[%s] %s: pominięto %d wpis(ów) o nieoczekiwanym typie", name, what, len(items) - len(good))
     return good
+
+
+def _json(res, what: str, name: str):
+    """Treść odpowiedzi jako JSON; zły JSON daje None z ostrzeżeniem
+    (wywołujący pomija sekcję i zostawia stare dane)."""
+    try:
+        return res.json()
+    except ValueError as e:
+        logger.warning("[%s] %s: błąd parsowania JSON (%s) - pomijam", name, what, e)
+        return None

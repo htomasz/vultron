@@ -346,12 +346,12 @@ def _remark_row(item: dict, slug: str) -> tuple | None:
     if not item_id:
         return None
     # Treść uwagi czyścimy z HTML (druga warstwa obok escape'owania w karcie).
-    tr    = clean_html(item.get("tresc") or "")
+    tr    = clean_html(_txt(item.get("tresc")))
     typ_u = ("pozytywna" if "pochwa" in tr.lower()
              else "negatywna" if "uwaga" in tr.lower()
              else "informacja")
     return (str(item_id), slug, _date_or_empty(item.get("data")),
-            tr, item.get("autor") or "", item.get("kategoria") or "",
+            tr, _txt(item.get("autor")), _txt(item.get("kategoria")),
             str(item.get("liczbaPunktow") or ""), typ_u)
 
 
