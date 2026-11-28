@@ -655,8 +655,10 @@ async def _fetch_przedszkole_obecnosc(client: httpx.AsyncClient, ha: httpx.Async
         logger.warning("[%s] Nieoczekiwany format ewidencji obecności (nie lista)", name)
         return
 
-    # Godziny są dodatkiem: gdy ten endpoint zawiedzie, działamy bez nich.
+    # Godziny są dodatkiem: gdy ten endpoint zawiedzie, działamy bez nich,
+    # a zapisane godziny zostają (godziny_ok=False → upsert tylko flagi obecności).
     godziny_by_data: dict[str, tuple[str, str]] = {}
+    godziny_ok = False
     if not isinstance(res_godziny, Exception) and res_godziny.status_code == 200:
         try:
             godziny_raw = res_godziny.json()
@@ -670,6 +672,12 @@ async def _fetch_przedszkole_obecnosc(client: httpx.AsyncClient, ha: httpx.Async
                     wej = godz_od.split("T")[1][:5] if "T" in godz_od else ""
                     wyj = godz_do.split("T")[1][:5] if "T" in godz_do else ""
                     godziny_by_data[data_raw.split("T")[0]] = (wej, wyj)
+                godziny_ok = True
+            elif godziny_raw is None:
+                godziny_ok = True   # null = legalnie brak godzin
+            else:
+                logger.warning("[%s] ewidencja obecności: godziny jako %s, nie lista - zostawiam zapisane",
+                               name, type(godziny_raw).__name__)
         except (ValueError, AttributeError, TypeError) as e:
             logger.warning("[%s] błąd parsowania godzin ewidencji obecności: %s", name, e)
     else:
@@ -693,7 +701,9 @@ async def _fetch_przedszkole_obecnosc(client: httpx.AsyncClient, ha: httpx.Async
 
         if wpisy_to_insert:
             cur.executemany(
-                "INSERT OR REPLACE INTO przedszkole_obecnosc VALUES (?,?,?,?,?)",
+                "INSERT OR REPLACE INTO przedszkole_obecnosc VALUES (?,?,?,?,?)" if godziny_ok else
+                "INSERT INTO przedszkole_obecnosc VALUES (?,?,?,?,?) "
+                "ON CONFLICT(student_slug, data) DO UPDATE SET obecnosc=excluded.obecnosc",
                 wpisy_to_insert,
             )
             conn.commit()

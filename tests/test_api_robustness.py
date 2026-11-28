@@ -34,7 +34,8 @@ ROBUST = {
     "_fetch_przedszkole_jadlospis": (PRESCHOOL_API, ["Jadlospis"], "przedszkole_jadlospis"),
     "_fetch_przedszkole_oplaty": (PRESCHOOL_API, ["Oplaty"], "przedszkole_oplaty"),
     "_fetch_przedszkole_nauczyciele": (PRESCHOOL_API, ["Nauczyciele"], "przedszkole_nauczyciele"),
-    "_fetch_przedszkole_obecnosc": (PRESCHOOL_API, ["EwidencjaObecnosciTablica"], "przedszkole_obecnosc"),
+    "_fetch_przedszkole_obecnosc": (PRESCHOOL_API, ["EwidencjaObecnosciTablica", "EwidencjaObecnosci"],
+                                    "przedszkole_obecnosc"),
     "_fetch_grades": (SCHOOL_API, ["Oceny?idOkresKlasyfikacyjny=10"], "grades"),
     "_fetch_schedule": (SCHOOL_API, ["PlanZajec", "DniWolne"], "schedule"),
     "_fetch_timetable": (SCHOOL_API, ["SprawdzianyZadaniaDomowe", "SprawdzianSzczegoly"], "timetable"),
@@ -84,7 +85,8 @@ def run_fetch(v, db, monkeypatch, tmp_path):
 
     def run(name, api, table, start_from=None):
         shutil.copy(start_from or template, v.DB_PATH)
-        student = KID if api is PRESCHOOL_API else STUDENT
+        # Po nazwie, nie po `api is PRESCHOOL_API`: zepsute dane to nowy słownik.
+        student = KID if name.startswith("_fetch_przedszkole") else STUDENT
 
         async def go():
             async with httpx.AsyncClient(transport=_transport(api)) as client:
