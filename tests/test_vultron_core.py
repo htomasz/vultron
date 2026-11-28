@@ -19,6 +19,7 @@ import httpx
 import pytest
 
 import edu_auth
+import edu_loop
 import edu_messages
 import edu_mobile
 import edu_preschool
@@ -76,7 +77,7 @@ def test_safe_int(eu):
     (20260909, None),
 ])
 def test_normalize_date_prefix(v, raw, expected):
-    assert v._normalize_date_prefix(raw) == expected
+    assert edu_util._normalize_date_prefix(raw) == expected
 
 
 def test_min_api_date(eu):
@@ -191,7 +192,7 @@ def test_delete_missing_unknown_table(edb, db):
 def test_prune_old_data(v, db):
     # Lokalna data, jak w _prune_old_data (astimezone: ta sama data, ale ze strefą).
     now = datetime.now().astimezone()
-    old = (now - timedelta(days=v.RETENTION_DAYS + 30)).strftime("%Y-%m-%d")
+    old = (now - timedelta(days=edu_loop.RETENTION_DAYS + 30)).strftime("%Y-%m-%d")
     new = (now - timedelta(days=10)).strftime("%Y-%m-%d")
     y, m, d = old.split("-")
     old_dotted = f"{d}.{m}.{y}"
@@ -203,7 +204,7 @@ def test_prune_old_data(v, db):
     db.commit()
     grades_before = db.execute("SELECT COUNT(*) FROM grades").fetchone()[0]
 
-    v._prune_old_data()
+    edu_loop._prune_old_data()
 
     remarks = {r[0] for r in db.execute("SELECT remark_id FROM remarks")}
     assert remarks == {"r1", "r3"}            # stare (ISO i kropkowe) skasowane, nierozpoznana zostaje
@@ -389,8 +390,8 @@ def _run_gpe_loop(v, monkeypatch, published, *, is_addon, outcomes, expect_calls
     monkeypatch.setattr(gdansk, "authenticate", fake_auth)
     monkeypatch.setattr(gdansk, "snapshot", lambda modules, messages, config: ([], []))
     patch_edu(monkeypatch, v, "asyncio", proxy)
-    monkeypatch.setattr(v, "IS_ADDON", is_addon)
-    monkeypatch.setattr(v, "_test_mode", True)
+    patch_edu(monkeypatch, v, "IS_ADDON", is_addon)
+    patch_edu(monkeypatch, v, "_test_mode", True)
     for name in ("_become_child_subreaper", "_log_timezone_info", "copy_resources", "run_setup_ui"):
         monkeypatch.setattr(v, name, lambda *a, **k: None)
     for name in ("wait_for_ha_api", "restore_entities_from_cache", "_run_size_monitor", "check_and_restore"):
@@ -463,7 +464,7 @@ def test_ha_restart_republishes_entity_missing_from_cache(v, db, monkeypatch):
     stale = json.dumps({"friendly_name": "Uwagi", "last_update": "2020-01-01 00:00:00", **attrs})
     db.execute("UPDATE ha_cache SET attributes_json=? WHERE entity_id=?", (stale, entity))
     db.commit()
-    assert v._prune_stale_ha_cache(db.cursor()) == 1
+    assert edu_loop._prune_stale_ha_cache(db.cursor()) == 1
     db.commit()
 
     posts.clear()
@@ -696,7 +697,7 @@ def test_mobile_messages_through_web_sync(v, db, monkeypatch):
     hebe_web, bridge, s = _mobile_bridge(v, monkeypatch, {"mobile/messages/received/byBox": msgs})
     sent = {}
     patch_edu(monkeypatch, v, "publish_sensor_sync", lambda e, st, n, a: sent.update({e: (st, a)}))
-    v.run_messages_sync([s], lambda: hebe_web.MessagesBridgeSession({"box-1": bridge}))
+    edu_messages.run_messages_sync([s], lambda: hebe_web.MessagesBridgeSession({"box-1": bridge}))
     assert db.execute("SELECT key, nadawca, temat, tresc, przeczytana FROM messages").fetchall() == [
         ("m-1", "Nowak Anna", "T", "<p>Treść</p>", 0)]
     state, attrs = sent["sensor.vultron_wiadomosci_jan_kowalski"]
@@ -724,7 +725,7 @@ def test_mobile_cycle_end_to_end(v, published, db, monkeypatch, caplog):
     sent = {}
     patch_edu(monkeypatch, v, "publish_sensor_sync", lambda e, st, n, a: sent.update({e: st}))
     with caplog.at_level("INFO", logger=v.logger.name):
-        assert asyncio.run(v._mobile_cycle(None)) == "ok"
+        assert asyncio.run(edu_mobile._mobile_cycle(None)) == "ok"
     assert published["sensor.vultron_uwagi_jan_kowalski"][0] == 1
     assert "sensor.vultron_osiagniecia_jan_kowalski" not in published     # bez sesji WWW: bez osiągnięć
     assert sent["sensor.vultron_wiadomosci_jan_kowalski"] == 1
@@ -736,7 +737,7 @@ def test_mobile_cycle_end_to_end(v, published, db, monkeypatch, caplog):
 def test_mobile_cycle_passes_through_fallback_states(v, monkeypatch, state):
     monkeypatch.syspath_prepend(str(SRC.parent))
     patch_edu(monkeypatch, v, "_mobile_prepare", lambda http, *_: (state, []))
-    assert asyncio.run(v._mobile_cycle(None)) == state
+    assert asyncio.run(edu_mobile._mobile_cycle(None)) == state
 
 
 def test_mobile_prepare_states(v, tmp_path, monkeypatch):
@@ -782,7 +783,7 @@ def test_mobile_web_session_refreshes_at_most_daily(v, monkeypatch):
 def test_mobile_web_session_failures_do_not_stop(v, monkeypatch, outcome):
     def auth():
         if outcome == "rejected":
-            raise v.LoginRejected("złe hasło")
+            raise edu_auth.LoginRejected("złe hasło")
         if outcome == "error":
             raise RuntimeError("chromedriver")
         return None, None, None
@@ -839,9 +840,9 @@ def test_try_reuse_cached_session_quiet_logs_debug(v, tmp_path, monkeypatch, cap
                                "cookies": [{"name": "c", "value": "1"}]}))
     patch_edu(monkeypatch, v, "VUL_PKL", str(pkl))
     with caplog.at_level("INFO", logger=v.logger.name):
-        assert v._try_reuse_cached_session(quiet=True) is None
+        assert edu_auth._try_reuse_cached_session(quiet=True) is None
         assert "wymuszam" not in caplog.text
-        assert v._try_reuse_cached_session() is None
+        assert edu_auth._try_reuse_cached_session() is None
     assert "wymuszam pełne logowanie" in caplog.text
 
 
@@ -931,12 +932,12 @@ def test_mobile_interval(v, value, expected):
 
 
 def test_cycle_wait(v, monkeypatch):
-    monkeypatch.setattr(v, "MOBILE_INTERVAL", 15)
-    waits = {v._cycle_wait(True) for _ in range(300)}
+    patch_edu(monkeypatch, v, "MOBILE_INTERVAL", 15)
+    waits = {edu_loop._cycle_wait(True) for _ in range(300)}
     assert min(waits) >= 15 * 60 - 120 and max(waits) <= 15 * 60 + 120
-    monkeypatch.setattr(v, "MOBILE_INTERVAL", 10)
-    assert min(v._cycle_wait(True) for _ in range(300)) >= 600          # nigdy poniżej minimum
-    web = {v._cycle_wait(False) for _ in range(300)}
+    patch_edu(monkeypatch, v, "MOBILE_INTERVAL", 10)
+    assert min(edu_loop._cycle_wait(True) for _ in range(300)) >= 600          # nigdy poniżej minimum
+    web = {edu_loop._cycle_wait(False) for _ in range(300)}
     assert min(web) >= 2400 and max(web) <= 3600
 
 
@@ -1217,7 +1218,7 @@ def test_2fa_result(v, url, messages, ready, expected):
 
 
 def test_submit_totp_rejected_code_is_login_rejected(v, monkeypatch):
-    with pytest.raises(v.LoginRejected):
+    with pytest.raises(edu_auth.LoginRejected):
         _run_submit(v, monkeypatch, 3000, 5, result="rejected")
 
 
@@ -1226,12 +1227,12 @@ def test_submit_totp_no_answer_is_not_login_rejected(v, monkeypatch, result):
     # Wolny host albo nieskończony antybot to nie zły kod: bez licznika zatrzymania.
     with pytest.raises(RuntimeError) as exc:
         _run_submit(v, monkeypatch, 3000, 5, result=result)
-    assert not isinstance(exc.value, v.LoginRejected)
+    assert not isinstance(exc.value, edu_auth.LoginRejected)
 
 
 def test_submit_totp_without_secret_fails_clearly(v, monkeypatch):
     patch_edu(monkeypatch, v, "TOTP_KEY", None)
-    with pytest.raises(v.LoginRejected, match="totp_secret"):
+    with pytest.raises(edu_auth.LoginRejected, match="totp_secret"):
         edu_auth._submit_totp(driver=None, wait=None)
 
 
@@ -1363,7 +1364,7 @@ def test_status_unknown_id_changes_nothing(v, db, kanal):
 def test_status_orphans_removed_with_message(v, db, kanal):
     edu_messages.handle_zadanie(f"status:{edu_messages.message_id(_MSG_SZKOLA)}:0:12345678")
     db.execute("DELETE FROM messages WHERE key=?", (_MSG_SZKOLA,))
-    for sql in v._STATUS_ORPHANS_SQL:
+    for sql in edu_loop._STATUS_ORPHANS_SQL:
         db.execute(sql)
     db.commit()
     assert db.execute("SELECT COUNT(*) FROM wiadomosci_status").fetchone()[0] == 0
@@ -1689,12 +1690,12 @@ def test_try_reuse_cached_session_rejects_unusable_cache(v, tmp_path, monkeypatc
         data["saved_at"] = _fresh(hours=edu_auth.SESSION_CACHE_MAX_AGE_HOURS + 0.5)
     _write_session(tmp_path, monkeypatch, v, data, raw)
     patch_edu(monkeypatch, v, "_probe_dziennik_session", lambda *a: pytest.fail("probe mimo złego cache"))
-    assert v._try_reuse_cached_session() is None
+    assert edu_auth._try_reuse_cached_session() is None
 
 
 def test_try_reuse_cached_session_missing_file(v, tmp_path, monkeypatch):
     patch_edu(monkeypatch, v, "VUL_PKL", str(tmp_path / "brak.json"))
-    assert v._try_reuse_cached_session() is None
+    assert edu_auth._try_reuse_cached_session() is None
 
 
 class _WiadSession:
@@ -1718,7 +1719,7 @@ def test_try_reuse_cached_session_probes_each_city_once(v, tmp_path, monkeypatch
         sessions.append(_WiadSession())
         return sessions[-1]
     patch_edu(monkeypatch, v, "_build_wiadomosci_session", wiad)
-    students, przedszkolaki, got_cookies = v._try_reuse_cached_session()
+    students, przedszkolaki, got_cookies = edu_auth._try_reuse_cached_session()
     assert [s["slug"] for s in students] == ["jan_kowalski", "anna_kowalska"]
     assert [s["slug"] for s in przedszkolaki] == ["ola_kowalska"] and got_cookies == cookies
     assert probes == [("eduvulcan.pl", "miasto"), ("eduvulcan.pl", "inne")]
@@ -1731,7 +1732,7 @@ def test_try_reuse_cached_session_expired_city(v, tmp_path, monkeypatch, probe_o
                                               "cookies": [{"name": "c", "value": "1"}]})
     patch_edu(monkeypatch, v, "_probe_dziennik_session", lambda *a: probe_ok)
     patch_edu(monkeypatch, v, "_build_wiadomosci_session", lambda *a: _WiadSession() if wiad_ok else None)
-    assert v._try_reuse_cached_session() is None
+    assert edu_auth._try_reuse_cached_session() is None
 
 
 def _probe_with(v, monkeypatch, handler, cookies=None):

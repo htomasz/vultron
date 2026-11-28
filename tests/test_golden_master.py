@@ -267,7 +267,7 @@ def _run_all(v, monkeypatch, published) -> dict:
     patch_edu(monkeypatch, v, "_build_wiadomosci_session",
                         lambda *a: httpx.Client(transport=_transport(MESSAGES_API)))
     edu_messages._fetch_przedszkole_wiadomosci(KID)
-    v.run_messages_sync([STUDENT], lambda: httpx.Client(transport=_transport(MESSAGES_API)))
+    edu_messages.run_messages_sync([STUDENT], lambda: httpx.Client(transport=_transport(MESSAGES_API)))
 
     return {
         "sensors": {e: [st, attrs] for e, (st, attrs) in sorted(published.items())},
@@ -394,7 +394,7 @@ def _run_mobile(v, monkeypatch, published) -> dict:
 
     sync_sent = {}
     patch_edu(monkeypatch, v, "publish_sensor_sync", lambda e, st, n, a=None: sync_sent.update({e: [st, n, a or {}]}))
-    v.run_messages_sync([s], lambda: hebe_web.MessagesBridgeSession({"box-1": bridge}))
+    edu_messages.run_messages_sync([s], lambda: hebe_web.MessagesBridgeSession({"box-1": bridge}))
     return {"sensors": {e: [st, attrs] for e, (st, attrs) in sorted(published.items())},
             "sensors_sync": dict(sorted(sync_sent.items())), "db": _dump_db(v.DB_PATH)}
 
