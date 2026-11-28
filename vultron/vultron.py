@@ -33,10 +33,11 @@ from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 from websocket import create_connection
+from edu_api import _dicts
 from edu_db import _delete_missing, db_session, db_session_sync
 from edu_util import (
     _cut_utf8, _date_or_empty, _fit_attr_list, _fit_messages, _fold_pl, _min_api_date,
-    _normalize_date_prefix, _parse_cal_dt, _pupil_name, _remark_row, _safe_int, _subject_summary,
+    _normalize_date_prefix, _parse_cal_dt, _pupil_name, _remark_row, _safe_float, _safe_int, _subject_summary,
     _txt, _url_for_log, _zebrania_attrs, clean_html, clean_text, slugify,
 )
 
@@ -2692,8 +2693,8 @@ async def _fetch_przedszkole_plan(client: httpx.AsyncClient, ha: httpx.AsyncClie
     async with db_session(db_lock, db_connect) as conn:
         cur = conn.cursor()
         zajecia_to_insert: list[tuple] = []
-        for z in zajecia_raw:
-            data_raw = z.get("data", "")
+        for z in _dicts(zajecia_raw, "plan zajęć (przedszkole)", name):
+            data_raw = _txt(z.get("data", ""))
             godz_od  = z.get("godzinaOd", "T00:00")
             godz_do  = z.get("godzinaDo", "T00:00")
             # Jak w _fetch_schedule: wartość bez "T" albo null pomijamy.
@@ -2704,14 +2705,15 @@ async def _fetch_przedszkole_plan(client: httpx.AsyncClient, ha: httpx.AsyncClie
                     "(od=%r, do=%r)", name, godz_od, godz_do,
                 )
                 continue
+            przedmiot, prowadzacy = _txt(z.get("przedmiot")), _txt(z.get("prowadzacy"))
             zajecia_to_insert.append((
                 # W kluczu przedmiot i prowadzący (jak w _fetch_schedule).
-                f"{slug}_{data_raw}_{godz_od}_{z.get('przedmiot') or ''}_{z.get('prowadzacy') or ''}",
+                f"{slug}_{data_raw}_{godz_od}_{przedmiot}_{prowadzacy}",
                 slug,
                 data_raw.split("T")[0],
                 f"{godz_od.split('T')[1][:5]}-{godz_do.split('T')[1][:5]}",
-                z.get("przedmiot") or "Zajęcia",
-                z.get("prowadzacy") or "",
+                przedmiot or "Zajęcia",
+                prowadzacy,
             ))
 
         if zajecia_to_insert:
@@ -2790,24 +2792,24 @@ async def _fetch_przedszkole_jadlospis(client: httpx.AsyncClient, ha: httpx.Asyn
         cur = conn.cursor()
         posilki_to_insert: list[tuple] = []
         diety_pominiete: set[str] = set()
-        for dzien in dni_raw:
-            dieta = (dzien.get("dieta") or "").strip().lower()
+        for dzien in _dicts(dni_raw, "jadłospis", name):
+            dieta = _txt(dzien.get("dieta")).strip().lower()
             if "przedszkol" not in dieta:
                 diety_pominiete.add(dieta or "(brak nazwy)")
                 continue  # dieta innej grupy (np. "dzieci szkoła") - pomijamy
 
-            data_raw = dzien.get("data") or ""
+            data_raw = _txt(dzien.get("data"))
             if not data_raw:
                 continue
             data_dzien = data_raw.split("T")[0]
             dzien_id = dzien.get("id")
 
-            for p_idx, posilek in enumerate(dzien.get("posilki") or []):
+            for p_idx, posilek in enumerate(_dicts(dzien.get("posilki"), "jadłospis: posiłki", name)):
                 posilki_to_insert.append((
                     f"{slug}_{dzien_id}_{p_idx}",
                     slug,
                     data_dzien,
-                    posilek.get("nazwa") or "Posiłek",
+                    _txt(posilek.get("nazwa")) or "Posiłek",
                     json.dumps(posilek.get("sklad") or [], ensure_ascii=False),
                     json.dumps(posilek.get("alergeny") or [], ensure_ascii=False),
                 ))
@@ -2982,20 +2984,19 @@ async def _fetch_przedszkole_oplaty(client: httpx.AsyncClient, ha: httpx.AsyncCl
             logger.warning("[%s] Nieoczekiwany format opłat (przedszkole, nie słownik)", name)
             return
 
-        konta = _oplaty_raw.get("kontaBankowe") or []
-        if not isinstance(konta, list):
-            konta = []
+        konta = _oplaty_raw.get("kontaBankowe")
 
         async with db_session(db_lock, db_connect) as conn:
             cur = conn.cursor()
             konta_to_insert: list[tuple] = []
-            for k in konta:
+            for k in _dicts(konta, "opłaty: konta", name):
                 p_key = k.get("platnoscGlobalKey")
-                if not p_key:
+                if not p_key or not isinstance(p_key, (str, int)):
                     continue
 
-                info = k.get("informacje") or {}
-                szczegoly = info.get("szczegoly") or []
+                info = k.get("informacje")
+                info = info if isinstance(info, dict) else {}
+                szczegoly = _dicts(info.get("szczegoly"), "opłaty: szczegóły", name)
                 # "szczegoly" to lista {"nazwa", "wartosc"} bez gwarantowanej
                 # kolejności, więc dopasowujemy po nazwie.
                 def _znajdz(nazwa_szukana: str) -> float:
@@ -3007,16 +3008,16 @@ async def _fetch_przedszkole_oplaty(client: httpx.AsyncClient, ha: httpx.AsyncCl
                                 return 0.0
                     return 0.0
 
-                data_sync_raw = info.get("dataSynchronizacji") or ""
+                data_sync_raw = _txt(info.get("dataSynchronizacji"))
                 data_sync = data_sync_raw.split("T")[0] if "T" in data_sync_raw else data_sync_raw
 
                 konta_to_insert.append((
                     p_key, slug,
-                    k.get("numerKonta") or "",
-                    k.get("tytulPlatnosci") or "",
-                    float(k.get("kwotaDoZaplaty") or 0),
+                    _txt(k.get("numerKonta")),
+                    _txt(k.get("tytulPlatnosci")),
+                    _safe_float(k.get("kwotaDoZaplaty")),
                     1 if k.get("aktywne") else 0,
-                    int(k.get("statusPlatnosci") or 0),
+                    _safe_int(k.get("statusPlatnosci")),
                     _znajdz("Kwota kosztów upomnień"),
                     _znajdz("Kwota odsetek"),
                     _znajdz("Kwota umorzenia"),
@@ -3170,21 +3171,23 @@ async def _fetch_przedszkole_nauczyciele(client: httpx.AsyncClient, ha: httpx.As
 
         nauczyciele_raw = data.get("nauczyciele") or []
         if not isinstance(nauczyciele_raw, list):
-            nauczyciele_raw = []
+            # Zły typ to nie "brak nauczycieli": bez tego DELETE niżej skasowałby listę.
+            logger.warning("[%s] Nieoczekiwany format listy nauczycieli (przedszkole) - pomijam", name)
+            return
 
         async with db_session(db_lock, db_connect) as conn:
             cur = conn.cursor()
             cur.execute("DELETE FROM przedszkole_nauczyciele WHERE student_slug=?", (slug,))
 
             rows = []
-            for n in nauczyciele_raw:
+            for n in _dicts(nauczyciele_raw, "nauczyciele", name):
                 rows.append((
                     slug,
-                    n.get("imie") or "",
-                    n.get("nazwisko") or "",
-                    n.get("przedmiot") or "",
+                    _txt(n.get("imie")),
+                    _txt(n.get("nazwisko")),
+                    _txt(n.get("przedmiot")),
                     1 if n.get("wychowawca") else 0,
-                    n.get("globalKeySkrzynka") or "",
+                    _txt(n.get("globalKeySkrzynka")),
                 ))
 
             if rows:
@@ -3425,12 +3428,12 @@ async def _fetch_przedszkole_obecnosc(client: httpx.AsyncClient, ha: httpx.Async
         try:
             godziny_raw = res_godziny.json()
             if isinstance(godziny_raw, list):
-                for g in godziny_raw:
-                    data_raw = g.get("data") or ""
+                for g in _dicts(godziny_raw, "ewidencja obecności: godziny", name):
+                    data_raw = _txt(g.get("data"))
                     if not data_raw:
                         continue
-                    godz_od = g.get("godzinaOd") or ""
-                    godz_do = g.get("godzinaDo") or ""
+                    godz_od = _txt(g.get("godzinaOd"))
+                    godz_do = _txt(g.get("godzinaDo"))
                     wej = godz_od.split("T")[1][:5] if "T" in godz_od else ""
                     wyj = godz_do.split("T")[1][:5] if "T" in godz_do else ""
                     godziny_by_data[data_raw.split("T")[0]] = (wej, wyj)
@@ -3445,8 +3448,8 @@ async def _fetch_przedszkole_obecnosc(client: httpx.AsyncClient, ha: httpx.Async
     async with db_session(db_lock, db_connect) as conn:
         cur = conn.cursor()
         wpisy_to_insert: list[tuple] = []
-        for w in wpisy_raw:
-            data_raw = w.get("data") or ""
+        for w in _dicts(wpisy_raw, "ewidencja obecności", name):
+            data_raw = _txt(w.get("data"))
             if not data_raw:
                 continue
             data_dzien = data_raw.split("T")[0]

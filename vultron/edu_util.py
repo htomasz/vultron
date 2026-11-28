@@ -128,6 +128,16 @@ def _date_or_empty(raw) -> str:
     return value if (_RE_DATE_ISO.fullmatch(value) or _RE_DATE_DOTTED.fullmatch(value)) else ""
 
 
+def _safe_float(value, default: float = 0.0) -> float:
+    """float z wartości JSON; null i śmieci dają `default` (jak _safe_int)."""
+    try:
+        if value is None:
+            return default
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
 def _txt(value) -> str:
     """Pole z API do SQLite: None -> "", nie-tekst -> str(), żeby jedna dziwna
     wartość nie przerwała zapisu całej partii."""
