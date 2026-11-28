@@ -2,7 +2,6 @@
 
 Bez `import vultron`: zależności i stałe z konfiguracji (strefa GPE, więc
 zostają w vultron.py) daje init(), wołane przez vultron._edu_bind().
-sync_diary_data zostaje w vultron.py do kroku z logowaniem (_session_cookies).
 """
 import asyncio
 import hashlib
@@ -14,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 
 from edu_api import _dicts, _json
+from edu_auth import _session_cookies
 from edu_db import _delete_missing, db_session
 from edu_util import (
     _date_or_empty, _fit_attr_list, _fold_pl, _min_api_date, _parse_cal_dt, _remark_row, _safe_int,
@@ -23,10 +23,10 @@ from edu_util import (
 logger = logging.getLogger("Vultron")
 
 # Ustawiane przez init(); do tego czasu fetchery nie działają.
-_DEPS = ("publish_sensor", "db_connect", "db_lock", "HA_URL", "CALENDAR_ENTITY",
+_DEPS = ("publish_sensor", "db_connect", "db_lock", "HA_URL", "HA_HEADERS", "CALENDAR_ENTITY",
          "STATUS_WLASNE", "MAPA_STATUSOW", "MAPA_FREKWENCJI", "MAPA_TYP_TERMINARZA")
 publish_sensor = db_connect = db_lock = None
-HA_URL = CALENDAR_ENTITY = STATUS_WLASNE = None
+HA_URL = HA_HEADERS = CALENDAR_ENTITY = STATUS_WLASNE = None
 MAPA_STATUSOW = MAPA_FREKWENCJI = MAPA_TYP_TERMINARZA = None
 
 
@@ -1094,3 +1094,45 @@ def _ambiguous_first_names(students: list) -> set[str]:
             ", ".join(sorted(ambiguous_first_names)),
         )
     return ambiguous_first_names
+
+
+async def sync_diary_data(students: list, cookies: list) -> None:
+    fallback_cookies = {c["name"]: c["value"] for c in cookies}
+    ambiguous_first_names = _ambiguous_first_names(students)
+
+    async with httpx.AsyncClient(headers=HA_HEADERS, timeout=15) as ha:
+        for s in students:
+            logger.info("=== Synchronizacja: %s ===", s["uczen"])
+            # Część samorządów hostuje Vulcan pod własną domeną (patrz run_diary_auth).
+            # Fallback "eduvulcan.pl" dotyczy tylko starego cache sesji bez pola "domain".
+            base = f"https://uczen.{s.get('domain') or 'eduvulcan.pl'}/{s['city']}"
+            student_cookies = _session_cookies(s.get("city_cookies") or fallback_cookies,
+                                               s.get("domain") or "eduvulcan.pl")
+            async with httpx.AsyncClient(cookies=student_cookies, timeout=20) as client:
+
+                # Wymuszenie kontekstu miasta na serwerze - bez tego sesja bywa
+                # zablokowana na poprzednim uczniu (błędy 403).
+                try:
+                    await client.get(base)
+                    await client.get(f"{base}/api/Context")
+                except httpx.HTTPError as e:
+                    logger.warning("Błąd przy odświeżaniu kontekstu: %s", e)
+
+                results = await asyncio.gather(
+                    _fetch_grades(client, ha, base, s),
+                    _fetch_schedule(client, ha, base, s, ambiguous_first_names),
+                    _fetch_timetable(client, ha, base, s),
+                    _fetch_remarks(client, ha, base, s),
+                    _fetch_frequency(client, ha, base, s),
+                    _fetch_achievements(client, ha, base, s),
+                    _fetch_lucky_number(client, ha, base, s),
+                    _fetch_meetings(client, ha, base, s),
+                    return_exceptions=True,
+                )
+            # Kolejność nazw = kolejność fetcherów w gather powyżej.
+            section_names = ("oceny", "plan", "terminarz", "uwagi", "frekwencja",
+                             "osiagniecia", "szczesliwy_numerek", "zebrania")
+            for section, r in zip(section_names, results):
+                if isinstance(r, Exception):
+                    logger.error("Sekcja %s błąd dla %s: %s", section, s["uczen"], r, exc_info=r)
+            logger.info("=== Zakończono: %s ===", s["uczen"])

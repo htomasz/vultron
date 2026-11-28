@@ -386,7 +386,7 @@ def _run_gpe_loop(v, monkeypatch, published, *, is_addon, outcomes, expect_calls
 
     monkeypatch.setattr(gdansk, "authenticate", fake_auth)
     monkeypatch.setattr(gdansk, "snapshot", lambda modules, messages, config: ([], []))
-    monkeypatch.setattr(v, "asyncio", proxy)
+    patch_edu(monkeypatch, v, "asyncio", proxy)
     monkeypatch.setattr(v, "IS_ADDON", is_addon)
     monkeypatch.setattr(v, "_test_mode", True)
     for name in ("_become_child_subreaper", "_log_timezone_info", "copy_resources", "run_setup_ui"):
@@ -502,7 +502,7 @@ class _ApDriver:
 def probe(v, tmp_path, monkeypatch):
     """Uruchamia _mobile_api_probe z atrapą serwera; zwraca (wywołania, logi)."""
     monkeypatch.syspath_prepend(str(SRC.parent))
-    monkeypatch.setattr(v, "HEBE_DEVICE_PATH", str(tmp_path / "hebe_device.json"))
+    patch_edu(monkeypatch, v, "HEBE_DEVICE_PATH", str(tmp_path / "hebe_device.json"))
     real_client = httpx.Client
 
     def run(handler, raw=_AP_RAW):
@@ -514,7 +514,7 @@ def probe(v, tmp_path, monkeypatch):
 
         monkeypatch.setattr(v.httpx, "Client",
                             lambda **kw: real_client(transport=httpx.MockTransport(recording)))
-        v._mobile_api_probe(_ApDriver(raw))
+        edu_auth._mobile_api_probe(_ApDriver(raw))
         return calls
     return run
 
@@ -716,7 +716,7 @@ def test_mobile_cycle_end_to_end(v, published, db, monkeypatch, caplog):
                                             "Subject": "T", "Sender": {"Name": "N"}, "Content": "x"}]})
     pupils = [(bridge.client, bridge.pupil, bridge.account, "warszawa")]
     monkeypatch.setattr(v, "_mobile_prepare", lambda http, *_: ("ok", pupils))
-    monkeypatch.setattr(v, "_try_reuse_cached_session", lambda **_: None)
+    patch_edu(monkeypatch, v, "_try_reuse_cached_session", lambda **_: None)
     monkeypatch.setattr(v, "_mobile_web_refresh_at", v.time.monotonic())   # przeglądarka już była dziś
     monkeypatch.setattr(v, "_mobile_web_had_session", None)
     sent = {}
@@ -740,7 +740,7 @@ def test_mobile_cycle_passes_through_fallback_states(v, monkeypatch, state):
 def test_mobile_prepare_states(v, tmp_path, monkeypatch):
     import hebe
     monkeypatch.syspath_prepend(str(SRC.parent))
-    monkeypatch.setattr(v, "HEBE_DEVICE_PATH", str(tmp_path / "hebe_device.json"))
+    patch_edu(monkeypatch, v, "HEBE_DEVICE_PATH", str(tmp_path / "hebe_device.json"))
     monkeypatch.setattr(v, "_mobile_relogin_at", None)
     assert v._mobile_prepare(None)[0] == "relogin"                  # brak urządzenia
     assert v._mobile_prepare(None)[0] == "web"                      # drugi raz w 6 h: bez Chromium
@@ -765,13 +765,13 @@ def test_mobile_prepare_states(v, tmp_path, monkeypatch):
 def test_mobile_web_session_refreshes_at_most_daily(v, monkeypatch):
     calls = []
     fresh = ([{"slug": "jan_kowalski"}], [], [{"name": "c", "value": "1"}])
-    monkeypatch.setattr(v, "_try_reuse_cached_session", lambda **_: None)
-    monkeypatch.setattr(v, "run_diary_auth", lambda: (calls.append(1), fresh)[1])
+    patch_edu(monkeypatch, v, "_try_reuse_cached_session", lambda **_: None)
+    patch_edu(monkeypatch, v, "run_diary_auth", lambda: (calls.append(1), fresh)[1])
     monkeypatch.setattr(v, "_mobile_web_refresh_at", None)
     assert asyncio.run(v._mobile_web_session()) == fresh
     assert asyncio.run(v._mobile_web_session()) is None          # w ciągu doby: bez przeglądarki
     assert len(calls) == 1
-    monkeypatch.setattr(v, "_try_reuse_cached_session", lambda **_: ("zapisana",))
+    patch_edu(monkeypatch, v, "_try_reuse_cached_session", lambda **_: ("zapisana",))
     assert asyncio.run(v._mobile_web_session()) == ("zapisana",)   # ważna sesja: zawsze, bez logowania
     assert len(calls) == 1
 
@@ -784,8 +784,8 @@ def test_mobile_web_session_failures_do_not_stop(v, monkeypatch, outcome):
         if outcome == "error":
             raise RuntimeError("chromedriver")
         return None, None, None
-    monkeypatch.setattr(v, "_try_reuse_cached_session", lambda **_: None)
-    monkeypatch.setattr(v, "run_diary_auth", auth)
+    patch_edu(monkeypatch, v, "_try_reuse_cached_session", lambda **_: None)
+    patch_edu(monkeypatch, v, "run_diary_auth", auth)
     monkeypatch.setattr(v, "_mobile_web_refresh_at", None)
     assert asyncio.run(v._mobile_web_session()) is None
 
@@ -795,10 +795,10 @@ def test_mobile_web_session_expired_file_probed_once(v, tmp_path, monkeypatch):
     pkl = tmp_path / "vul.json"
     pkl.write_text("{}")
     probes = []
-    monkeypatch.setattr(v, "VUL_PKL", str(pkl))
+    patch_edu(monkeypatch, v, "VUL_PKL", str(pkl))
     monkeypatch.setattr(v, "_mobile_web_expired", None)
     monkeypatch.setattr(v, "_mobile_web_refresh_at", v.time.monotonic())
-    monkeypatch.setattr(v, "_try_reuse_cached_session", lambda **kw: probes.append(kw) and None)
+    patch_edu(monkeypatch, v, "_try_reuse_cached_session", lambda **kw: probes.append(kw) and None)
     for _ in range(3):
         assert asyncio.run(v._mobile_web_session()) is None
     assert probes == [{"quiet": True}]
@@ -811,8 +811,8 @@ def test_mobile_web_refresh_disabled_never_starts_browser(v, monkeypatch, caplog
     monkeypatch.setattr(v, "MOBILE_WEB_REFRESH", False)
     monkeypatch.setattr(v, "_mobile_web_refresh_at", None)
     monkeypatch.setattr(v, "_mobile_web_had_session", None)
-    monkeypatch.setattr(v, "_try_reuse_cached_session", lambda **_: None)
-    monkeypatch.setattr(v, "run_diary_auth", lambda: pytest.fail("przeglądarka mimo mobile_web_refresh: false"))
+    patch_edu(monkeypatch, v, "_try_reuse_cached_session", lambda **_: None)
+    patch_edu(monkeypatch, v, "run_diary_auth", lambda: pytest.fail("przeglądarka mimo mobile_web_refresh: false"))
     assert asyncio.run(v._mobile_web_session()) is None
     with caplog.at_level("INFO", logger=v.logger.name):
         v._log_mobile_web_state(False)
@@ -835,7 +835,7 @@ def test_try_reuse_cached_session_quiet_logs_debug(v, tmp_path, monkeypatch, cap
     pkl = tmp_path / "vul.json"
     pkl.write_text(json.dumps({"saved_at": "2020-01-01T00:00:00+00:00", "students": [{"slug": "x"}],
                                "cookies": [{"name": "c", "value": "1"}]}))
-    monkeypatch.setattr(v, "VUL_PKL", str(pkl))
+    patch_edu(monkeypatch, v, "VUL_PKL", str(pkl))
     with caplog.at_level("INFO", logger=v.logger.name):
         assert v._try_reuse_cached_session(quiet=True) is None
         assert "wymuszam" not in caplog.text
@@ -845,7 +845,7 @@ def test_try_reuse_cached_session_quiet_logs_debug(v, tmp_path, monkeypatch, cap
 
 def test_cached_kindergarten_slugs(v, tmp_path, monkeypatch):
     pkl = tmp_path / "vul.json"
-    monkeypatch.setattr(v, "VUL_PKL", str(pkl))
+    patch_edu(monkeypatch, v, "VUL_PKL", str(pkl))
     assert v._cached_kindergarten_slugs() == frozenset()                 # brak pliku
     pkl.write_text("nie json")
     assert v._cached_kindergarten_slugs() == frozenset()
@@ -856,7 +856,7 @@ def test_cached_kindergarten_slugs(v, tmp_path, monkeypatch):
 def test_mobile_prepare_moves_kindergarten_accounts_aside(v, tmp_path, monkeypatch):
     import hebe
     monkeypatch.syspath_prepend(str(SRC.parent))
-    monkeypatch.setattr(v, "HEBE_DEVICE_PATH", str(tmp_path / "hebe_device.json"))
+    patch_edu(monkeypatch, v, "HEBE_DEVICE_PATH", str(tmp_path / "hebe_device.json"))
     device = hebe.Device.new()
     device.registrations["warszawa"] = "https://lekcjaplus.vulcan.net.pl/warszawa/api"
     device.save(v.HEBE_DEVICE_PATH)
@@ -875,7 +875,7 @@ def test_mobile_prepare_skips_second_account_with_same_name(v, tmp_path, monkeyp
     # To samo dziecko w dwóch szkołach: drugie konto pomijane jak na stronach WWW (bez mieszania danych).
     import hebe
     monkeypatch.syspath_prepend(str(SRC.parent))
-    monkeypatch.setattr(v, "HEBE_DEVICE_PATH", str(tmp_path / "hebe_device.json"))
+    patch_edu(monkeypatch, v, "HEBE_DEVICE_PATH", str(tmp_path / "hebe_device.json"))
     device = hebe.Device.new()
     device.registrations["warszawa"] = "https://lekcjaplus.vulcan.net.pl/warszawa/api"
     device.save(v.HEBE_DEVICE_PATH)
@@ -1046,7 +1046,7 @@ def test_subject_summary_bad_and_zero_weights(eu):
     (None, None),
 ])
 def test_diary_location(v, url, expected):
-    assert v._diary_location(url) == expected
+    assert edu_auth._diary_location(url) == expected
 
 
 @pytest.mark.parametrize("url, expected", [
@@ -1057,7 +1057,7 @@ def test_diary_location(v, url, expected):
     ("", ""),
 ])
 def test_url_for_log_drops_query_and_credentials(v, url, expected):
-    assert v._url_for_log(url) == expected
+    assert edu_util._url_for_log(url) == expected
 
 
 # Wektory RFC 6238 (SHA1, klucz ASCII "12345678901234567890"), 6 ostatnich cyfr.
@@ -1069,7 +1069,7 @@ _RFC6238_B32 = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
     (1234567890, "005924"), (2000000000, "279037"),
 ])
 def test_totp_rfc6238_vectors(v, t, expected):
-    assert v._totp(v._totp_key(_RFC6238_B32), t) == expected
+    assert edu_auth._totp(v._totp_key(_RFC6238_B32), t) == expected
 
 
 @pytest.mark.parametrize("raw, ok", [
@@ -1095,7 +1095,7 @@ def test_totp_key_validation(v, raw, ok):
     ("", False),
 ])
 def test_is_2fa_url(v, url, expected):
-    assert v._is_2fa_url(url) is expected
+    assert edu_auth._is_2fa_url(url) is expected
 
 
 class _FakeClock:
@@ -1132,9 +1132,9 @@ class _FakeButton:
 def _run_submit(v, monkeypatch, start, antibot_s, result="left"):
     """_submit_totp na atrapach: antybot (czekanie na btLogOn) trwa antibot_s sekund."""
     key = v._totp_key(_RFC6238_B32)
-    monkeypatch.setattr(v, "TOTP_KEY", key)
+    patch_edu(monkeypatch, v, "TOTP_KEY", key)
     clock = _FakeClock(start)
-    monkeypatch.setattr(v, "time", clock)
+    patch_edu(monkeypatch, v, "time", clock)
     field, button = _FakeField(), _FakeButton()
 
     def wait_button():
@@ -1143,7 +1143,7 @@ def _run_submit(v, monkeypatch, start, antibot_s, result="left"):
 
     def wait_result():
         if result == "timeout":
-            raise v.TimeoutException()
+            raise edu_auth.TimeoutException()
         return result
 
     steps = [lambda: field, wait_button, wait_result]
@@ -1152,22 +1152,22 @@ def _run_submit(v, monkeypatch, start, antibot_s, result="left"):
         def until(self, _cond):
             return steps.pop(0)()
 
-    v._submit_totp(driver=None, wait=_Wait())
+    edu_auth._submit_totp(driver=None, wait=_Wait())
     return key, field, button, clock
 
 
 def test_submit_totp_same_window_types_once(v, monkeypatch):
     # Antybot krótki: kod nadal ważny, wpisany raz.
     key, field, button, clock = _run_submit(v, monkeypatch, 3000, 5)
-    assert field.typed == [None, v._totp(key, 3000)]
+    assert field.typed == [None, edu_auth._totp(key, 3000)]
     assert button.clicked and not clock.slept
 
 
 def test_submit_totp_retypes_after_slow_antibot(v, monkeypatch):
     # Antybot trwał dłużej niż okno 30 s: przed kliknięciem wpisany nowy kod.
     key, field, button, _ = _run_submit(v, monkeypatch, 3000, 40)
-    assert v._totp(key, 3000) != v._totp(key, 3040)
-    assert field.typed == [None, v._totp(key, 3000), None, v._totp(key, 3040)]
+    assert edu_auth._totp(key, 3000) != edu_auth._totp(key, 3040)
+    assert field.typed == [None, edu_auth._totp(key, 3000), None, edu_auth._totp(key, 3040)]
     assert button.clicked
 
 
@@ -1175,7 +1175,7 @@ def test_submit_totp_waits_at_window_end(v, monkeypatch):
     # 1 s do końca okna: czekamy na następne, zamiast wysyłać gasnący kod.
     key, field, _, clock = _run_submit(v, monkeypatch, 3029, 0)
     assert clock.slept == [pytest.approx(1.5)]
-    assert field.typed == [None, v._totp(key, 3030.5)]
+    assert field.typed == [None, edu_auth._totp(key, 3030.5)]
 
 
 class _FakeMsg:
@@ -1211,7 +1211,7 @@ _URL_2FA = "https://eduvulcan.pl/logowanieDwuskladnikowe?returnTo=x"
                 "przed robotami osiągnie 100%.",), "complete", "captcha"),
 ])
 def test_2fa_result(v, url, messages, ready, expected):
-    assert v._2fa_result(_FakeDriver(url, messages, ready)) == expected
+    assert edu_auth._2fa_result(_FakeDriver(url, messages, ready)) == expected
 
 
 def test_submit_totp_rejected_code_is_login_rejected(v, monkeypatch):
@@ -1228,9 +1228,9 @@ def test_submit_totp_no_answer_is_not_login_rejected(v, monkeypatch, result):
 
 
 def test_submit_totp_without_secret_fails_clearly(v, monkeypatch):
-    monkeypatch.setattr(v, "TOTP_KEY", None)
+    patch_edu(monkeypatch, v, "TOTP_KEY", None)
     with pytest.raises(v.LoginRejected, match="totp_secret"):
-        v._submit_totp(driver=None, wait=None)
+        edu_auth._submit_totp(driver=None, wait=None)
 
 
 def test_zebrania_attrs(eu):
@@ -1634,7 +1634,7 @@ class _LoginDriver:
     (_LoginDriver("https://eduvulcan.pl/logowanie", broken=True), False),
 ])
 def test_on_login_form(v, driver, expected):
-    assert v._on_login_form(driver) is expected
+    assert edu_auth._on_login_form(driver) is expected
 
 
 # --- daty wydarzeń kalendarza HA (własne zajęcia w planie) ---
@@ -1660,7 +1660,7 @@ def test_parse_cal_dt(eu, raw, expected):
 def _write_session(tmp_path, monkeypatch, v, data, raw=None):
     pkl = tmp_path / "vul.json"
     pkl.write_text(raw if raw is not None else json.dumps(data))
-    monkeypatch.setattr(v, "VUL_PKL", str(pkl))
+    patch_edu(monkeypatch, v, "VUL_PKL", str(pkl))
 
 
 def _fresh(hours=1.0, tz=True):
@@ -1684,14 +1684,14 @@ def test_try_reuse_cached_session_rejects_unusable_cache(v, tmp_path, monkeypatc
     if data and data.get("saved_at") == "FRESH":
         data["saved_at"] = _fresh()
     if data and data.get("saved_at") == "OLD":
-        data["saved_at"] = _fresh(hours=v.SESSION_CACHE_MAX_AGE_HOURS + 0.5)
+        data["saved_at"] = _fresh(hours=edu_auth.SESSION_CACHE_MAX_AGE_HOURS + 0.5)
     _write_session(tmp_path, monkeypatch, v, data, raw)
     patch_edu(monkeypatch, v, "_probe_dziennik_session", lambda *a: pytest.fail("probe mimo złego cache"))
     assert v._try_reuse_cached_session() is None
 
 
 def test_try_reuse_cached_session_missing_file(v, tmp_path, monkeypatch):
-    monkeypatch.setattr(v, "VUL_PKL", str(tmp_path / "brak.json"))
+    patch_edu(monkeypatch, v, "VUL_PKL", str(tmp_path / "brak.json"))
     assert v._try_reuse_cached_session() is None
 
 
@@ -1736,7 +1736,7 @@ def _probe_with(v, monkeypatch, handler, cookies=None):
     real = httpx.Client
     monkeypatch.setattr(v.httpx, "Client",
                         lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
-    return v._probe_dziennik_session("eduvulcan.pl", "miasto", {"c": "1"} if cookies is None else cookies)
+    return edu_auth._probe_dziennik_session("eduvulcan.pl", "miasto", {"c": "1"} if cookies is None else cookies)
 
 
 @pytest.mark.parametrize("response, expected", [
@@ -1873,11 +1873,11 @@ _OKRESY = [
 
 
 def test_current_period_picks_ongoing(v):
-    assert v._current_period(_OKRESY, _NOW) == 1
+    assert edu_auth._current_period(_OKRESY, _NOW) == 1
 
 
 def test_current_period_falls_back_to_last(v):
-    assert v._current_period(_OKRESY, datetime(2027, 8, 1)) == 2
+    assert edu_auth._current_period(_OKRESY, datetime(2027, 8, 1)) == 2
 
 
 @pytest.mark.parametrize("bad", [
@@ -1889,7 +1889,7 @@ def test_current_period_falls_back_to_last(v):
 ])
 def test_current_period_skips_malformed_entry(v, bad):
     # Zły wpis nie może przerwać logowania (wyjątek poza try w run_diary_auth).
-    assert v._current_period([bad, *_OKRESY], _NOW) == 1
+    assert edu_auth._current_period([bad, *_OKRESY], _NOW) == 1
 
 
 # _default_tz: Docker bez TZ działa w UTC (przerwy nocne, "dziś" o północy)
