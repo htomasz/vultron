@@ -113,6 +113,31 @@ def _messages_sensor(cur: sqlite3.Cursor, tabela: str, slug: str) -> tuple[int, 
 # Funkcja jest synchroniczna: używa _build_wiadomosci_session (httpx.Client) i
 # jest wołana przez asyncio.to_thread z sync_przedszkole_data.
 # ────────────────────────────────────────────────
+_OWNER_SQL: dict[str, str] = {
+    "messages": "SELECT student_slug FROM messages WHERE key=?",
+    "przedszkole_wiadomosci": "SELECT student_slug FROM przedszkole_wiadomosci WHERE key=?",
+}
+
+
+def _report_shared_keys(cur: sqlite3.Cursor, tabela: str, rows: list[tuple]) -> None:
+    """Diagnoza rodzeństwa: ten sam apiGlobalKey u kilku uczniów nadpisuje się
+    w bazie (klucz = key). W logu sama liczba - bez kluczy i nazwisk."""
+    owners: dict[str, set] = {}
+    for row in rows:
+        owners.setdefault(row[0], set()).add(row[1])
+    shared = 0
+    for key, slugs in owners.items():
+        hit = cur.execute(_OWNER_SQL[tabela], (key,)).fetchone()
+        if hit:
+            slugs.add(hit[0])
+        shared += len(slugs) > 1
+    if shared:
+        logger.warning(
+            "[MESS] %d wiadomości ma ten sam klucz u więcej niż jednego ucznia (%s) - "
+            "widać je tylko u jednego. Zgłoś autorowi tę linię (bez treści i nazwisk).",
+            shared, tabela)
+
+
 def _fetch_przedszkole_wiadomosci(s: dict) -> None:
     slug, name = s["slug"], s["uczen"]
     domain = s.get("domain") or "eduvulcan.pl"
@@ -220,6 +245,7 @@ def _fetch_przedszkole_wiadomosci(s: dict) -> None:
                         read_updates,
                     )
                 if rows_to_insert:
+                    _report_shared_keys(cur, "przedszkole_wiadomosci", rows_to_insert)
                     cur.executemany(
                         "INSERT OR REPLACE INTO przedszkole_wiadomosci VALUES (?,?,?,?,?,?,?)",
                         rows_to_insert,
@@ -373,6 +399,7 @@ def run_messages_sync(students_list: list, session_factory=None) -> None:
                         read_updates,
                     )
                 if rows_to_insert:
+                    _report_shared_keys(cur, "messages", rows_to_insert)
                     cur.executemany(
                         "INSERT OR REPLACE INTO messages VALUES (?,?,?,?,?,?,?)",
                         rows_to_insert,
