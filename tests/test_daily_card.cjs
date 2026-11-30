@@ -224,3 +224,35 @@ test('karta liczy części skrzynki GPE razem z główną encją', async () => {
   await tick();
   assert.deepEqual([...zapytanie.entity_ids], ['sensor.vultron_wiadomosci_jan_kowalski', 'sensor.vultron_wiadomosci_jan_kowalski_page_2']);
 });
+
+test('frekwencja: spóźnienie i zmiana kategorii to nowości, obecność nie', () => {
+  const w = (t, k) => ({ d: '2026-11-30', t, k });
+  const out = Card.nowosci('frekwencja', [
+    { s: '0', a: { wpisy: [w('08:00', 1)] }, lu: T0 },
+    { s: '0', a: { wpisy: [w('08:00', 1), w('08:55', 4), w('09:50', 1)] }, lu: T0 + 10 },
+    { s: '0', a: { wpisy: [w('08:00', 1), w('08:55', 5), w('09:50', 1)] }, lu: T0 + 20 },
+  ]);
+  assert.deepEqual([...out.map((z) => z.tekst)], ['Spóźnienie — 08:55', 'Spóźnienie uspraw. — 08:55']);
+  assert.equal(out[0].opis, '2026-11-30');
+});
+
+test('frekwencja GPE: przedmiot w opisie', () => {
+  const out = Card.nowosci('frekwencja', [
+    { s: '0', a: { wpisy: [] }, lu: T0 },
+    { s: '1', a: { wpisy: [{ d: '2026-11-30', t: '08:00', k: 2, p: 'Fizyka' }] }, lu: T0 + 10 },
+  ]);
+  assert.equal(out[0].tekst, 'Nieobecność — 08:00');
+  assert.equal(out[0].opis, '2026-11-30, Fizyka');
+});
+
+test('frekwencja: każda kategoria poza obecnością, nieznany kod też', () => {
+  const w = (t, k) => ({ d: '2026-11-30', t, k });
+  const out = Card.nowosci('frekwencja', [
+    { s: '0', a: { wpisy: [] }, lu: T0 },
+    { s: '1', a: { wpisy: [w('08:00', 1), w('08:55', 0), w('09:50', 2), w('10:45', 3), w('11:40', 6), w('12:35', 7), w('13:30', 9)] }, lu: T0 + 10 },
+  ]);
+  assert.deepEqual([...out.map((z) => z.tekst)], [
+    'Nieobecność — 09:50', 'Nieobecność uspraw. — 10:45', 'Nieobecność szkolna — 11:40',
+    'Zwolnienie — 12:35', 'Frekwencja (kod 9) — 13:30',
+  ]);
+});

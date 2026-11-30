@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Nowości dnia: co pojawiło się w encjach Vultrona (oceny, terminarz, uwagi,
-// osiągnięcia, wiadomości). Źródło: historia HA (recorder), bez zmian w dodatku.
+// osiągnięcia, wiadomości, frekwencja). Źródło: historia HA (recorder), bez zmian w dodatku.
 // Nowy = element, którego nie było w żadnym wcześniejszym stanie encji w oknie.
 
 const DAILY_DNI = [1, 3, 7];
+
+// Kategorie frekwencji jak MAPA_FREKWENCJI w vultron.py. Pomijamy obecność (1)
+// i brak kategorii (0/null, GPE); każdy inny kod pokazujemy.
+const DAILY_FREKW = {
+  2: 'Nieobecność', 3: 'Nieobecność uspraw.', 4: 'Spóźnienie', 5: 'Spóźnienie uspraw.',
+  6: 'Nieobecność szkolna', 7: 'Zwolnienie',
+};
 
 // Typ encji -> klucze i opisy elementów; "dane" to cały element (szczegóły po kliknięciu).
 const DAILY_TYPY = {
@@ -37,6 +44,10 @@ const DAILY_TYPY = {
   // GPE: wiadomości bez id.
   wiadomosci: (a) => (a.wiadomosci || []).map((m) => [m.id != null ? String(m.id) : `${m.data}|${m.nadawca}|${m.temat}`,
     { typ: 'wiadomosci', ikona: 'mdi:email', tekst: `Wiadomość — ${m.nadawca}`, opis: m.temat, dane: m }]),
+  // Kategoria w kluczu: zmiana (np. spóźnienie -> usprawiedliwione) też jest nowością.
+  frekwencja: (a) => (a.wpisy || []).filter((w) => w.k && w.k !== 1).map((w) => [`${w.d}|${w.t}|${w.p || ''}|${w.k}`,
+    { typ: 'frekwencja', ikona: w.k === 4 || w.k === 5 ? 'mdi:clock-alert-outline' : 'mdi:account-off-outline',
+      tekst: `${DAILY_FREKW[w.k] || `Frekwencja (kod ${w.k})`} — ${w.t}`, opis: [w.d, w.p].filter(Boolean).join(', '), dane: w }]),
 };
 
 class VultronDailyCard extends HTMLElement {
@@ -147,6 +158,7 @@ class VultronDailyCard extends HTMLElement {
       const id = `sensor.vultron_${typ}_${s}`;
       if (hass.states[id]) out.push([id, typ]);
     }
+    if (hass.states[`sensor.vultron_freq_${s}`]) out.push([`sensor.vultron_freq_${s}`, 'frekwencja']);
     // GPE dzieli skrzynkę na części (page_entities); liczymy je razem z główną.
     for (const id of hass.states[`sensor.vultron_wiadomosci_${s}`]?.attributes?.page_entities || []) {
       if (hass.states[id]) out.push([id, 'wiadomosci']);
@@ -331,6 +343,8 @@ class VultronDailyCard extends HTMLElement {
     } else if (z.typ === 'wiadomosci') {
       tytul = d.temat || '(brak tematu)';
       pod = [d.data, d.nadawca || '—'];
+    } else if (z.typ === 'frekwencja') {
+      pod = [`Data: ${d.d}`, `Lekcja: ${d.t}`, d.p && `Przedmiot: ${d.p}`];
     }
     this.querySelector('#vd-m-tytul').textContent = tytul;
     this.querySelector('#vd-m-pod').textContent = pod.filter(Boolean).join(' | ');
