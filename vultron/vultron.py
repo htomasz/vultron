@@ -1138,6 +1138,53 @@ async def wait_for_ha_api() -> None:
             logger.info("Czekam na HA API…")
             await asyncio.sleep(5)
 
+def _lovelace_cards(value: object, available: list[str]) -> set[str] | None:
+    """Karty z opcji lovelace_cards (nazwy po przecinku/spacji, z prefiksem
+    "vultron-" i ".js" albo bez). None = wszystkie (opcja pusta albo bez ani
+    jednej znanej karty - wtedy nie usuwamy niczego przez literówkę)."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    known = {c[:-3].removeprefix("vultron-").lower(): c for c in available}
+    chosen: set[str] = set()
+    for name in re.split(r"[,\s]+", value.strip()):
+        key = name.lower().removesuffix(".js").removeprefix("vultron-")
+        if not key:
+            continue
+        if key in known:
+            chosen.add(known[key])
+        else:
+            logger.warning("lovelace_cards: nie ma karty %r - pomijam.", name)
+    if not chosen:
+        logger.warning("lovelace_cards: brak znanych kart - rejestruję wszystkie.")
+        return None
+    return chosen
+
+
+def _resource_plan(raw: list[dict], cards: list[str], selected: set[str] | None,
+                   version: str) -> list[tuple[str, str, dict]]:
+    """Zmiany zasobów Lovelace: (akcja, karta, pola wiadomości WS).
+
+    selected None -> wszystkie karty, jak dawniej. Z listą: rejestrujemy tylko
+    wybrane, a zasoby pozostałych kart Vultrona (/local/vultron/vultron-*.js)
+    usuwamy, żeby frontend ich nie pobierał. Cudzych zasobów nie ruszamy."""
+    existing = {re.sub(r"\?v=.*", "", r.get("url", "")): (r.get("id"), r.get("url")) for r in raw}
+    plan: list[tuple[str, str, dict]] = []
+    for card in sorted(cards):
+        base = f"/local/vultron/{card}"
+        versioned = f"{base}?v={version}"
+        if selected is not None and card not in selected:
+            if base in existing:
+                plan.append(("delete", card, {"resource_id": existing[base][0]}))
+            continue
+        if base in existing:
+            rid, cur_url = existing[base]
+            if cur_url != versioned:
+                plan.append(("update", card, {"resource_id": rid, "url": versioned}))
+        else:
+            plan.append(("create", card, {"res_type": "module", "url": versioned}))
+    return plan
+
+
 def run_setup_ui() -> None:
     log = logging.getLogger("UI-SETUP")
     version = get_addon_version()
@@ -1173,24 +1220,21 @@ def run_setup_ui() -> None:
     try:
         ws.send(json.dumps({"id": 1, "type": "lovelace/resources"}))
         raw = json.loads(ws.recv()).get("result",[])
-        existing = {re.sub(r"\?v=.*", "", r["url"]): (r["id"], r["url"]) for r in raw}
         src_dir = "/app" if os.path.exists("/app") else "."
         cards   =[f for f in os.listdir(src_dir) if f.startswith("vultron-") and f.endswith(".js")]
-        for msg_id, card in enumerate(cards, start=2):
-            base = f"/local/vultron/{card}"
-            versioned = f"{base}?v={version}"
-            if base in existing:
-                rid, cur_url = existing[base]
-                if cur_url != versioned:
-                    log.info("Aktualizacja: %s → v%s", card, version)
-                    ws.send(json.dumps({"id": msg_id, "type": "lovelace/resources/update",
-                                        "resource_id": rid, "url": versioned}))
-                    ws.recv()
-            else:
+        selected = _lovelace_cards(CONFIG.get("lovelace_cards"), cards)
+        for msg_id, (action, card, payload) in enumerate(
+                _resource_plan(raw, cards, selected, version), start=2):
+            if action == "update":
+                log.info("Aktualizacja: %s → v%s", card, version)
+                ws.send(json.dumps({"id": msg_id, "type": "lovelace/resources/update", **payload}))
+            elif action == "create":
                 log.info("Rejestracja: %s v%s", card, version)
-                ws.send(json.dumps({"id": msg_id, "type": "lovelace/resources/create",
-                                    "res_type": "module", "url": versioned}))
-                ws.recv()
+                ws.send(json.dumps({"id": msg_id, "type": "lovelace/resources/create", **payload}))
+            else:
+                log.info("Usunięcie (spoza lovelace_cards): %s", card)
+                ws.send(json.dumps({"id": msg_id, "type": "lovelace/resources/delete", **payload}))
+            ws.recv()
         log.info("Lovelace skonfigurowany.")
     except Exception as e:
         log.error("Błąd rejestracji: %s", e)
