@@ -1033,12 +1033,19 @@ def _przedmiot(**extra):
 def test_subject_summary_grades_and_correction(v):
     s = v._subject_summary(_przedmiot())
     assert s["oceny"] == [
-        {"w": "5", "d": "08.10", "i": "Sprawdzian: Dział 1", "pop": ["2"]},
-        {"w": "4+", "d": "02.10", "i": "Kartkówka"},
-        {"w": "47 (%)", "d": "03.10", "i": "Test"},
-        {"w": "np", "d": "04.10", "i": "Test"},
+        {"w": "5", "d": "08.10", "i": "Sprawdzian: Dział 1", "waga": 2.0, "pop": ["2"]},
+        {"w": "4+", "d": "02.10", "i": "Kartkówka", "waga": 1.0},
+        {"w": "47 (%)", "d": "03.10", "i": "Test", "waga": 1.0},
+        {"w": "np", "d": "04.10", "i": "Test", "waga": 1.0},
     ]
     assert s["srednia_proc"] == 47.0
+
+
+@pytest.mark.parametrize("waga,expected", [
+    (2, 2.0), ("1,5", 1.5), ("0.00", 0.0), (None, None), ("abc", None), (-1, None), (True, None),
+])
+def test_weight_value(v, waga, expected):
+    assert v._weight_value(waga) == expected
 
 
 def test_subject_summary_average_from_api(v):
