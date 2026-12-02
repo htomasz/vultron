@@ -158,6 +158,11 @@ Z `mobile_api` Vultron zapisze klucz urządzenia w `data/hebe_device.json`: chro
 `mobile_interval` to minuty między cyklami (najmniej 10). `"mobile_web_refresh": false` wyłącza codzienne
 logowanie przez przeglądarkę (osiągnięcia i przedszkole przestają się wtedy aktualizować). Opis: [README → API mobilne](README.md#-api-mobilne-opcja-mobile_api).
 
+**Opcjonalnie: tylko wybrane karty.** `"lovelace_cards": "vultron-card, vultron-uwagi-card"` rejestruje
+w zasobach dashboardu tylko te karty (nazwy jak w `type: custom:...`), a pozostałe karty Vultrona usuwa.
+Aplikacja HA pobiera wtedy mniej plików przy starcie. Karty z nowszych wersji trzeba dopisać ręcznie.
+Puste pole albo brak opcji: wszystkie karty.
+
 ---
 
 ## Krok 7: Przygotuj miejsce na "karty" (ładny wygląd danych w Home Assistant)
@@ -359,6 +364,9 @@ linijka w `volumes:` w pliku `compose.yaml` (Krok 9) kończy się literką
    pusta — dodaj tam ręcznie wpisy, po jednym dla każdej karty Vultrona,
    którą chcesz widzieć (typ: **JavaScript Module**, adres:
    `/local/vultron/nazwa-karty.js`).
+3. Sprawdź `lovelace_cards` w `data/options.json`: karty spoza tej listy Vultron
+   usuwa z zasobów przy każdym starcie. Dopisz brakującą kartę albo usuń opcję
+   i zrób `docker compose restart`.
 
 ### Wpisałem złe hasło - co robi Vultron?
 

@@ -31,4 +31,4 @@ configuration:
     description: "Osiągnięć i przedszkola API mobilne nie ma, więc Vultron raz na dobę loguje się po nie przeglądarką. Wyłącz, jeśli ich nie używasz: przeglądarka przestanie się codziennie uruchamiać."
   lovelace_cards:
     name: "Karty do zarejestrowania w Lovelace (opcjonalnie)"
-    description: "Puste pole rejestruje wszystkie karty Vultrona. Wpisz nazwy po przecinku, np. „vultron-card, vultron-uwagi-card”, a pozostałe karty Vultrona zostaną usunięte z zasobów dashboardu. Każda karta to plik, który aplikacja HA pobiera przy starcie, więc mniej kart to szybsze otwieranie, szczególnie na telefonie."
+    description: "Puste pole rejestruje wszystkie karty Vultrona. Wpisz nazwy po przecinku, np. „vultron-card, vultron-uwagi-card”, a pozostałe karty Vultrona zostaną usunięte z zasobów dashboardu. Każda karta to plik, który aplikacja HA pobiera przy starcie, więc mniej kart to szybsze otwieranie, szczególnie na telefonie. Karty z nowszych wersji trzeba dopisać ręcznie."

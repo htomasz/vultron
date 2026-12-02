@@ -246,13 +246,14 @@ W zakładce **Konfiguracja** zainstalowanego dodatku wypełnij dane dostępowe:
 | **API mobilne (tylko eduVULCAN)** (`mobile_api`) | Dane bez przeglądarki, co 15 minut. Kiedy włączyć: [📱 API mobilne](#-api-mobilne-opcja-mobile_api). | wyłączona |
 | **Co ile minut pobierać dane (API mobilne)** (`mobile_interval`) | Tylko z `mobile_api`. Dni robocze w dzień, od 10 do 120 minut. Noce i weekendy bez zmian. | `15` |
 | **Codzienne logowanie przez przeglądarkę (API mobilne)** (`mobile_web_refresh`) | Tylko z `mobile_api`. Osiągnięć i przedszkola API mobilne nie ma, więc Vultron raz na dobę loguje się po nie przeglądarką. Wyłącz, jeśli ich nie używasz. | włączona |
+| **Karty do zarejestrowania w Lovelace (opcjonalnie)** (`lovelace_cards`) | Nazwy kart po przecinku, takie jak w `type: custom:...` na dashboardzie (np. `vultron-card, vultron-uwagi-card`). Pozostałe karty Vultrona są usuwane z zasobów dashboardu, więc aplikacja HA ich nie pobiera i szybciej się otwiera, szczególnie na telefonie. Karty dodane w nowszych wersjach trzeba dopisać ręcznie. Nazwa z literówką jest pomijana (ostrzeżenie w logu), więc ta karta też zniknie z zasobów. Puste pole: wszystkie karty. | puste |
 
 1. Kliknij **Zapisz**.
 2. Kliknij **Uruchom**.
 
 **Ważne:** Przy pierwszym uruchomieniu zalecane jest śledzenie zakładki **Logi**, aby upewnić się, że proces logowania przebiega pomyślnie. Skrypt posiada zabezpieczenie: jeśli eduVULCAN dwa razy odrzuci logowanie (złe hasło, odrzucony kod 2FA, brak `totp_secret` przy koncie z 2FA lub weryfikacja) bez udanego logowania pomiędzy, dodatek się zatrzymuje, chroniąc Twoje konto przed blokadą. `sensor.vultron_status` ma wtedy stan `authentication_error`. W Dockerze kontener dalej działa, ale już się nie loguje. Popraw `data/options.json` i zrób `docker compose restart` (patrz „Achtung” wyżej). Stan synchronizacji i ostatni błąd pokazuje encja `sensor.vultron_status` (`ok` / `error` / `authentication_error`). Chwilowe awarie portalu (przerwa techniczna, błąd serwera) nie zatrzymują dodatku - kolejna próba nastąpi w następnym cyklu (przy powtarzających się nieudanych logowaniach z wydłużoną przerwą).
 
-> ℹ️ `totp_secret`, `mobile_api`, `mobile_interval` i `mobile_web_refresh` są opcjonalne: w dodatku HA pokaże je przełącznik „nieużywane opcje opcjonalne” w zakładce Konfiguracja (albo dopisz je w edycji YAML).
+> ℹ️ `totp_secret`, `mobile_api`, `mobile_interval`, `mobile_web_refresh` i `lovelace_cards` są opcjonalne: w dodatku HA pokaże je przełącznik „nieużywane opcje opcjonalne” w zakładce Konfiguracja (albo dopisz je w edycji YAML).
 
 > ℹ️ Opcja `calendar_entity` (nazwa kalendarza z własnymi zajęciami, domyślnie `calendar.local_szkola`) działa tylko w instalacji Docker: dopisz ją do `data/options.json`. W dodatku HA nie ma jej w interfejsie, więc używana jest domyślna nazwa.
 
@@ -306,6 +307,8 @@ Jeśli "Twarde odświeżanie" nie pomaga, może to oznaczać, że w pamięci pod
 Dodatek posiada wbudowaną funkcję `run_setup_ui()` (część `vultron.py`), która automatycznie dodaje karty do zasobów Lovelace przy każdym starcie. Home Assistant czasami potrzebuje chwili (lub restartu interfejsu), aby "zauważyć" nową ścieżkę `/local/vultron/vultron-*.js`. Jeśli po instalacji nie widzisz kart, przejdź do:
 `Ustawienia → Pulpity sterujące → Trzy kropki → Zasoby`
 i upewnij się, że wpisy dla Vultrona są obecne na liście.
+
+Z ustawioną opcją `lovelace_cards` Vultron rejestruje tylko wymienione w niej karty, a pozostałe karty Vultrona usuwa z zasobów. Brakującą kartę dopisz do opcji albo wyczyść pole i uruchom dodatek ponownie.
 
 ## 📱 API mobilne (opcja `mobile_api`)
 
