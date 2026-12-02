@@ -110,7 +110,7 @@ class VultronWorkCard extends HTMLElement {
               </div>
               <div id="m-work-body" class="work-modal-body"></div>
               <div style="margin-top: 20px; text-align: center;">
-                <mwc-button raised id="work-btn-close">Zamknij</mwc-button>
+                <ha-button id="work-btn-close">Zamknij</ha-button>
               </div>
             </div>
           </div>
