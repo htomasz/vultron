@@ -26,7 +26,7 @@ Karty JavaScript dodatek rejestruje w zasobach Lovelace sam, przy każdym starci
 | `mobile_api` | Dane bez przeglądarki, co 15 minut. Kiedy włączyć: niżej. | wyłączona |
 | `mobile_interval` | Tylko z `mobile_api`: co ile minut pobierać dane (10-120). | `15` |
 | `mobile_web_refresh` | Tylko z `mobile_api`: codzienne logowanie przeglądarką po osiągnięcia i przedszkole. Wyłącz, jeśli ich nie używasz. | włączona |
-| `lovelace_cards` | Karty Vultrona rejestrowane w zasobach dashboardu, po przecinku (np. `vultron-card, vultron-uwagi-card`). Pozostałe karty Vultrona są usuwane z zasobów, więc aplikacja HA ich nie pobiera. Puste pole: wszystkie karty. | puste |
+| `lovelace_cards` | Karty Vultrona rejestrowane w zasobach dashboardu, po przecinku (np. `vultron-card, vultron-uwagi-card`). Pozostałe karty Vultrona są usuwane z zasobów, więc aplikacja HA ich nie pobiera. Karty dodane w nowszych wersjach trzeba dopisać ręcznie. Nazwa z literówką jest pomijana (ostrzeżenie w logu), więc ta karta też zniknie z zasobów. Puste pole: wszystkie karty. | puste |
 
 `totp_secret`, `mobile_api`, `mobile_interval`, `mobile_web_refresh` i `lovelace_cards` pokazuje przełącznik nieużywanych opcji opcjonalnych w zakładce Konfiguracja.
 
