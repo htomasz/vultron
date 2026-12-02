@@ -7,12 +7,14 @@ LABEL \
     io.hass.description="TotalnieNIEzaawansowana integracja z EduVulcan.pl (Sydharb)" \
     io.hass.arch="amd64|aarch64" \
     io.hass.type="addon" \
-    io.hass.version="8.1.6" \
+    io.hass.version="8.1.7" \
     maintainer="htomasz"
 
 ENV PYTHONUNBUFFERED=1
 
-RUN apk add --no-cache \
+# apk upgrade: poprawki bezpieczeństwa także dla paczek z obrazu bazowego
+# (np. libssl3, busybox) przy każdym buildzie, bez czekania na nową bazę.
+RUN apk upgrade --no-cache && apk add --no-cache \
     python3 \
     py3-pip \
     chromium \
