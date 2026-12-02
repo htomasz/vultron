@@ -2027,3 +2027,45 @@ def test_wait_for_ha_api_stops_on_sigterm(v, monkeypatch):
         return await asyncio.wait_for(v.wait_for_ha_api(stop), timeout=3)
 
     assert asyncio.run(scenario()) is False
+
+
+CARDS = ["vultron-card.js", "vultron-uwagi-card.js", "vultron-grades-card.js"]
+
+
+@pytest.mark.parametrize("value,expected", [
+    (None, None),
+    ("", None),
+    ("   ", None),
+    ("vultron-card, vultron-uwagi-card", {"vultron-card.js", "vultron-uwagi-card.js"}),
+    ("uwagi-card.js grades-card", {"vultron-uwagi-card.js", "vultron-grades-card.js"}),
+    ("VULTRON-CARD,", {"vultron-card.js"}),
+    ("vultron-card, literowka", {"vultron-card.js"}),
+    ("literowka", None),                      # nic znanego -> wszystkie, nic nie usuwamy
+    (["vultron-card"], None),                 # zły typ (Docker bez walidacji schematu)
+])
+def test_lovelace_cards(v, value, expected):
+    assert v._lovelace_cards(value, CARDS) == expected
+
+
+def _res(rid, url):
+    return {"id": rid, "url": url, "type": "module"}
+
+
+def test_resource_plan_all_cards_as_before(v):
+    raw = [_res("a", "/local/vultron/vultron-card.js?v=8.1.5"),
+           _res("b", "/local/vultron/vultron-uwagi-card.js?v=8.1.6")]
+    assert v._resource_plan(raw, CARDS, None, "8.1.6") == [
+        ("update", "vultron-card.js", {"resource_id": "a", "url": "/local/vultron/vultron-card.js?v=8.1.6"}),
+        ("create", "vultron-grades-card.js", {"res_type": "module", "url": "/local/vultron/vultron-grades-card.js?v=8.1.6"}),
+    ]
+
+
+def test_resource_plan_selected_cards_removes_others(v):
+    raw = [_res("a", "/local/vultron/vultron-card.js?v=8.1.6"),
+           _res("g", "/local/vultron/vultron-grades-card.js?v=8.1.6"),
+           _res("x", "/local/community/button-card/button-card.js")]   # cudzy - bez zmian
+    plan = v._resource_plan(raw, CARDS, {"vultron-card.js", "vultron-uwagi-card.js"}, "8.1.6")
+    assert plan == [
+        ("delete", "vultron-grades-card.js", {"resource_id": "g"}),
+        ("create", "vultron-uwagi-card.js", {"res_type": "module", "url": "/local/vultron/vultron-uwagi-card.js?v=8.1.6"}),
+    ]
