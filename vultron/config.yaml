@@ -29,3 +29,4 @@ schema:
   mobile_api: bool?
   mobile_interval: int(10,120)?
   mobile_web_refresh: bool?
+  lovelace_cards: str?
