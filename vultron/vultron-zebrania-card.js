@@ -155,7 +155,7 @@ class VultronZebraniaCard extends HTMLElement {
             <div id="${this._uid}-m-body" style="line-height:1.6;font-size:15px;color:var(--primary-text-color);white-space:pre-wrap"></div>
             <div id="${this._uid}-m-online" style="margin-top:15px;font-weight:bold"></div>
             <div style="margin-top:25px;text-align:center">
-              <mwc-button raised id="${this._uid}-btn-close">Zamknij</mwc-button>
+              <ha-button id="${this._uid}-btn-close">Zamknij</ha-button>
             </div>
           </div>
         </div>

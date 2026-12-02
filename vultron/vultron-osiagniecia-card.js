@@ -62,7 +62,7 @@ class VultronOsiagnieciaCard extends HTMLElement {
               </div>
               <div id="m-body" class="osiagniecia-modal-body"></div>
               <div style="margin-top: 20px; text-align: center;">
-                 <mwc-button raised id="btn-close">Zamknij</mwc-button>
+                 <ha-button id="btn-close">Zamknij</ha-button>
               </div>
             </div>
           </div>

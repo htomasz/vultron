@@ -293,7 +293,7 @@ class VultronDailyCard extends HTMLElement {
             <div id="vd-m-tytul"></div>
             <div id="vd-m-pod"></div>
             <div id="vd-m-tresc"></div>
-            <div style="margin-top: 20px; text-align: center;"><mwc-button raised id="vd-m-zamknij">Zamknij</mwc-button></div>
+            <div style="margin-top: 20px; text-align: center;"><ha-button id="vd-m-zamknij">Zamknij</ha-button></div>
           </div>
         </div>
       </ha-card>`;
