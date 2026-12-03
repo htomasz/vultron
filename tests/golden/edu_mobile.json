@@ -72,7 +72,8 @@
        {
         "d": "23.11",
         "i": "Kartkówki: Kartkówka 1",
-        "w": "47 (%)"
+        "w": "47 (%)",
+        "waga": 1.0
        }
       ],
       "okresowa": null,
@@ -89,7 +90,8 @@
        {
         "d": "20.11",
         "i": "Sprawdzian: Ułamki",
-        "w": "5"
+        "w": "5",
+        "waga": 3.0
        }
       ],
       "okresowa": "5",
