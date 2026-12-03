@@ -2,6 +2,8 @@ blueprint:
   name: "Vultron: Zaawansowane powiadomienia o ocenach (Dual Period)"
   description: "Wykrywa nowe oceny poprzez inteligentne zliczanie obiektów w atrybutach. Obsługuje wiele sensorów (np. okres 1 i 2 jednocześnie) i poprawnie wykrywa duplikaty ocen."
   domain: automation
+  homeassistant:
+    min_version: "2024.10.0"
   input:
     vultron_sensors:
       name: "Sensory ocen"
@@ -19,12 +21,12 @@ blueprint:
 
 mode: parallel
 
-trigger:
-  - platform: state
+triggers:
+  - trigger: state
     entity_id: !input vultron_sensors
     attribute: lista_przedmiotow
 
-action:
+actions:
   - variables:
       # Logika wykrywania zmian w obiektach (odporna na identyczne oceny wpadające tego samego dnia)
       nowe_oceny: >

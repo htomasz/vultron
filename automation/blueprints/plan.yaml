@@ -2,6 +2,8 @@ blueprint:
   name: "Vultron: Alert Zmiany Planu (Zastępstwa/Odwołane) - Multi"
   description: "Wykrywa zmiany statusu lekcji. Zalecane wybranie sensorów _curr oraz _next dla każdego dziecka."
   domain: automation
+  homeassistant:
+    min_version: "2024.10.0"
   input:
     vultron_plan_sensors:
       name: "Sensory planu lekcji"
@@ -19,12 +21,12 @@ blueprint:
 
 mode: parallel
 
-trigger:
-  - platform: state
+triggers:
+  - trigger: state
     entity_id: !input vultron_plan_sensors
     attribute: lekcje
 
-action:
+actions:
   - variables:
       # Mapa statusów
       status_map:

@@ -6,6 +6,8 @@ blueprint:
     lub termin) też jest traktowany jak nowy - tak samo jak poprawiona ocena
     w blueprincie ocen.
   domain: automation
+  homeassistant:
+    min_version: "2024.10.0"
   input:
     vultron_terminarz_sensors:
       name: "Sensory terminarza"
@@ -23,12 +25,12 @@ blueprint:
 
 mode: parallel
 
-trigger:
-  - platform: state
+triggers:
+  - trigger: state
     entity_id: !input vultron_terminarz_sensors
     attribute: lista
 
-action:
+actions:
   # Bez poprzedniego stanu (restart HA, pierwsza instalacja) albo bez listy
   # w poprzednim stanie każdy istniejący wpis wyglądałby na nowy - wtedy nic
   # nie wysyłamy (patrz komentarz w oceny.yaml). Usunięta encja (to_state = None)

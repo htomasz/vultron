@@ -29,7 +29,7 @@ class VultronPrzedszkoleObecnoscCard extends HTMLElement {
         <ha-card>
           <div style="padding: 16px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 2px solid var(--primary-color); padding-bottom: 8px;">
-              <ha-icon-button id="prev-month" style="--mdc-icon-button-size: 32px; cursor: pointer; color: var(--primary-color);">
+              <ha-icon-button id="prev-month" label="Poprzedni miesiąc" style="--mdc-icon-button-size: 32px; --ha-icon-button-size: 32px; cursor: pointer; color: var(--primary-color);">
                 <ha-icon icon="mdi:chevron-left"></ha-icon>
               </ha-icon-button>
 
@@ -38,7 +38,7 @@ class VultronPrzedszkoleObecnoscCard extends HTMLElement {
                 <div id="month-label" style="font-weight: bold; font-size: 0.8em; color: var(--primary-color); text-transform: uppercase; letter-spacing: 1px; margin-top: 2px;"></div>
               </div>
 
-              <ha-icon-button id="next-month" style="--mdc-icon-button-size: 32px; cursor: pointer; color: var(--primary-color);">
+              <ha-icon-button id="next-month" label="Następny miesiąc" style="--mdc-icon-button-size: 32px; --ha-icon-button-size: 32px; cursor: pointer; color: var(--primary-color);">
                 <ha-icon icon="mdi:chevron-right"></ha-icon>
               </ha-icon-button>
             </div>
