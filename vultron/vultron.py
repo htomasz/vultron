@@ -11,6 +11,7 @@ import hmac
 import json
 import logging
 import logging.handlers
+import math
 import os
 import re
 import secrets
@@ -1954,6 +1955,18 @@ def _grade_value(wpis) -> tuple[str, float] | None:
     return ("num", v)
 
 
+def _weight_value(waga) -> float | None:
+    """Waga oceny do atrybutu sensora: skończona liczba >= 0 lub None (brak/zła
+    wartość). inf/nan odrzucamy: httpx (allow_nan=False) nie wyśle ich do HA."""
+    if waga is None or isinstance(waga, bool):
+        return None
+    try:
+        w = float(str(waga).replace(",", "."))
+    except ValueError:
+        return None
+    return round(w, 2) if math.isfinite(w) and w >= 0 else None
+
+
 def _subject_summary(p_item: dict, srednie_wlaczone: bool = True) -> dict:
     """Oceny cząstkowe przedmiotu do atrybutu sensora + średnie.
 
@@ -1979,6 +1992,12 @@ def _subject_summary(p_item: dict, srednie_wlaczone: bool = True) -> dict:
         for o in (kol.get("oceny") or []):
             v, dt = str(o.get("wpis", "")), str(o.get("dataOceny", ""))
             wpis = {"w": v, "d": dt[:5], "i": clean_text(desc)}
+            # Szkoła z wyłączonymi średnimi zwykle zostawia wagi 0.00 (nieustawione) -
+            # tych nie pokazujemy. Część szkół ustawia jednak wagi mimo wyłączonych
+            # średnich (widać je w aplikacji eduVULCAN), więc niezerowe zostają.
+            waga = _weight_value(o.get("waga"))
+            if waga is not None and (srednie_wlaczone or waga > 0):
+                wpis["waga"] = waga
             if o.get("idOcenaPoprawiona") is not None:
                 poprawione.append(wpis)
             else:

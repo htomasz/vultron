@@ -1033,12 +1033,38 @@ def _przedmiot(**extra):
 def test_subject_summary_grades_and_correction(v):
     s = v._subject_summary(_przedmiot())
     assert s["oceny"] == [
-        {"w": "5", "d": "08.10", "i": "Sprawdzian: Dział 1", "pop": ["2"]},
-        {"w": "4+", "d": "02.10", "i": "Kartkówka"},
-        {"w": "47 (%)", "d": "03.10", "i": "Test"},
-        {"w": "np", "d": "04.10", "i": "Test"},
+        {"w": "5", "d": "08.10", "i": "Sprawdzian: Dział 1", "waga": 2.0, "pop": ["2"]},
+        {"w": "4+", "d": "02.10", "i": "Kartkówka", "waga": 1.0},
+        {"w": "47 (%)", "d": "03.10", "i": "Test", "waga": 1.0},
+        {"w": "np", "d": "04.10", "i": "Test", "waga": 1.0},
     ]
     assert s["srednia_proc"] == 47.0
+
+
+@pytest.mark.parametrize("waga,expected", [
+    (2, 2.0), ("1,5", 1.5), ("0.00", 0.0), (None, None), ("abc", None), (-1, None), (True, None),
+    ("inf", None), ("1e999", None), (float("inf"), None), ("nan", None),
+])
+def test_weight_value(v, waga, expected):
+    assert v._weight_value(waga) == expected
+
+
+def test_subject_summary_zero_weights_hidden_when_averages_disabled(v):
+    # isSredniaAndPunkty = false i wagi 0.00 (nieustawione): pola "waga" nie ma.
+    p = {"kolumnyOcenyCzastkowe": [{"kategoriaKolumny": "Sprawdzian", "nazwaKolumny": "", "oceny": [
+        {"wpis": "5", "dataOceny": "01.10.2026", "waga": 0.0},
+        {"wpis": "3", "dataOceny": "02.10.2026", "waga": "0,00"},
+    ]}]}
+    s = v._subject_summary(p, srednie_wlaczone=False)
+    assert all("waga" not in o for o in s["oceny"])
+
+
+def test_subject_summary_set_weights_kept_when_averages_disabled(v):
+    # Szkoła z wyłączonymi średnimi, ale z ustawionymi wagami: niezerowe zostają.
+    s = v._subject_summary(_przedmiot(), srednie_wlaczone=False)
+    assert [o.get("waga") for o in s["oceny"]] == [2.0, 1.0, 1.0, 1.0]
+    # średnia dalej bez wag, jak dotąd: (5 + 4.5) / 2
+    assert (s["srednia"], s["srednia_zrodlo"]) == (4.75, "wyliczona")
 
 
 def test_subject_summary_average_from_api(v):
