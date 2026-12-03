@@ -23,7 +23,8 @@ import httpx
 import pytest
 
 from conftest import edu_attr, patch_edu
-from test_golden_master import BASE, KID, PRESCHOOL_API, SCHOOL_API, STUDENT, _FixedDatetime, _Ha, _transport
+from test_golden_master import (BASE, CALENDAR, KID, PRESCHOOL_API, SCHOOL_API, STUDENT, _FixedDatetime, _Ha,
+                                _transport)
 
 BAD = {"null": None, "liczba": 7, "tekst": "x", "lista": [], "obiekt": {}}
 WRONG_TYPE = ("liczba", "tekst")   # na pewno nie "brak danych" (null i [] bywają legalnie puste)
@@ -83,14 +84,14 @@ def run_fetch(v, db, monkeypatch, tmp_path):
     template = tmp_path / "pusta.db"
     shutil.copy(v.DB_PATH, template)
 
-    def run(name, api, table, start_from=None):
+    def run(name, api, table, start_from=None, ha=None):
         shutil.copy(start_from or template, v.DB_PATH)
         # Po nazwie, nie po `api is PRESCHOOL_API`: zepsute dane to nowy słownik.
         student = KID if name.startswith("_fetch_przedszkole") else STUDENT
 
         async def go():
             async with httpx.AsyncClient(transport=_transport(api)) as client:
-                args = (client, _Ha(), BASE, student) + ((set(),) if name == "_fetch_schedule" else ())
+                args = (client, ha or _Ha(), BASE, student) + ((set(),) if name == "_fetch_schedule" else ())
                 await edu_attr(v, name)(*args)
         error = None
         try:
@@ -134,3 +135,50 @@ def test_fetcher_survives_malformed_api(name, run_fetch, tmp_path, v):
                     if not error and rows != good_rows:
                         problems.append(f"zmienione zapisane dane po złej odpowiedzi {where}")
     assert not problems, f"{name}: {len(problems)} problemów\n" + "\n".join(problems)
+
+
+class _CalendarHa(_Ha):
+    """Atrapa HA z podaną odpowiedzią kalendarza."""
+
+    def __init__(self, calendar):
+        self.calendar = calendar
+
+    async def get(self, url, **kwargs):
+        req = httpx.Request("GET", url)
+        if "/calendars/" in url:
+            return httpx.Response(200, json=self.calendar, request=req)
+        return await super().get(url, **kwargs)
+
+
+def test_schedule_survives_malformed_calendar(run_fetch, tmp_path, v):
+    """Kalendarz HA jest opcjonalny: zła odpowiedź nie może zepsuć planu z Vulcana,
+    a zła cała odpowiedź nie może skasować zapisanych własnych zajęć."""
+    def split(rows):
+        own = [r for r in rows if "VALUES(\\'cal_" in r]   # id własnych zajęć: cal_...
+        return [r for r in rows if r not in own], own
+
+    error, good_rows = run_fetch("_fetch_schedule", SCHOOL_API, "schedule")
+    vulcan_rows, own_rows = split(good_rows)
+    assert error is None and vulcan_rows and own_rows, (error, good_rows)
+    seeded = tmp_path / "z_danymi.db"
+    shutil.copy(v.DB_PATH, seeded)
+
+    problems = []
+    for at in _paths(CALENDAR):
+        for label, bad in BAD.items():
+            where = f"kalendarz{''.join(f'[{k}]' for k in at)}={label}"
+            ha = _CalendarHa(_with(CALENDAR, at, bad))
+            error, rows = run_fetch("_fetch_schedule", SCHOOL_API, "schedule", ha=ha)
+            if error:
+                problems.append(f"wyjątek {where}: {error[:80]}")
+                continue
+            if split(rows)[0] != vulcan_rows:
+                problems.append(f"zmieniony plan z Vulcana po {where}")
+            # Zepsuty wpis rodzeństwa (indeks 1) nie może zabrać zajęć ucznia.
+            if at[:1] == (1,) and split(rows)[1] != own_rows:
+                problems.append(f"zniknęły własne zajęcia ucznia po {where}")
+            if not at and label in WRONG_TYPE:
+                error, rows = run_fetch("_fetch_schedule", SCHOOL_API, "schedule", start_from=seeded, ha=ha)
+                if error or split(rows)[1] != own_rows:
+                    problems.append(f"skasowane zapisane własne zajęcia po {where}")
+    assert not problems, f"{len(problems)} problemów\n" + "\n".join(problems)
