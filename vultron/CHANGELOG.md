@@ -1,4 +1,9 @@
 # 🧩 Changelog
+## **8.1.11 - Sydharb** — 2026-12-03
+- **Bezpieczeństwo: klucz sesji dziennika poza logiem** — przy `log_level: trace` parametry zapytań i odpowiedzi (np. `/api/Context`) trafiały do logu i `/data/vultron.log` razem z kluczami sesji uczniów (`key`). Teraz w ich miejscu jest `***`; reszta logu `trace` bez zmian. Ostrzeżenie o dwóch uczniach o tym samym imieniu i nazwisku (poziom `warning`) też nie wypisuje już klucza.
+- **Dokumentacja:** `debug` też zawiera dane osobowe (imiona, tytuły wydarzeń z kalendarza HA) - przejrzyj log przed wklejeniem (README, zakładka Dokumentacja, opis opcji). `DOCKER.md`: HA poza siecią domową tylko przez `https://` / `wss://`, bo token idzie w każdym żądaniu.
+- **Testy:** maskowanie `key` w parametrach (słownik, lista par, tekst) i w treści odpowiedzi.
+
 ## **8.1.10 - Sydharb** — 2026-12-03
 - **Karty planu lekcji, planu zajęć i obecności przedszkolnej: strzałki znów 32 px** — nowy frontend HA buduje `ha-icon-button` na `ha-button` i rozmiar bierze z `--ha-icon-button-size` (domyślnie 48 px), a dotychczasowe `--mdc-icon-button-size` ignoruje; nagłówki kart były przez to wyższe. Karty ustawiają teraz obie zmienne, więc wyglądają tak samo w starszych i nowych wersjach HA. Strzałki mają też podpis („Poprzedni tydzień” itd.) dla czytników ekranu i jako dymek. Kliknięcia bez zmian.
 - **Blueprinty: składnia z HA 2024.10** — `triggers:` / `- trigger: state` / `actions:` zamiast `trigger:` / `- platform: state` / `action:`. Stara składnia działała, ale edytor HA pokazywał przy wyzwalaczu „Error in describing trigger”. Blueprinty wymagają teraz HA 2024.10 lub nowszego (dodatek i tak wymaga 2024.12). Już zaimportowane blueprinty działają dalej; nową wersję trzeba zaimportować ponownie.

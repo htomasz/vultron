@@ -63,7 +63,7 @@ Konta GPE Gdańsk mogą korzystać z opcjonalnego dostawcy `gdansk`. Konfiguracj
 - 🏴‍☠️ **Kradzione:** pomysł logowania przez API mobilne eduVULCAN podpatrzony w [dampud/vulcan](https://github.com/dampud/vulcan) (AGPL-3.0), a oni w [iris](https://github.com/bbrjpl1310b/iris) (AGPL-3.0). Implementacja w Vultronie (`vultron/hebe.py`) jest napisana od nowa (GPL-3.0-or-later). Dzięki!
 
 ##
- **Wersja:** 8.1.10 \
+ **Wersja:** 8.1.11 \
 **Nazwa Kodowa:** [Sydharb](https://en.wikipedia.org/wiki/List_of_unusual_units_of_measurement#Sydharb) 🌊🌊
 
 
@@ -241,7 +241,7 @@ W zakładce **Konfiguracja** zainstalowanego dodatku wypełnij dane dostępowe:
 | **Nazwa użytkownika** (`username`) | eduVULCAN: adres e-mail. GPE Gdańsk: login konta podany przy rejestracji (może różnić się od adresu e-mail). | `rodzic@email.pl` |
 | **Hasło** (`password`) | Hasło do e-dziennika. | `TwojeTajneHasło` |
 | **Klucz 2FA (tylko eduVULCAN, opcjonalnie)** (`totp_secret`) | Tylko przy włączonym logowaniu dwuskładnikowym. Przy włączaniu 2FA na eduvulcan.pl skopiuj pole **Klucz główny** tutaj i ten sam klucz dodaj w aplikacji na telefonie. Vultron sam wpisze kod, gdy eduVULCAN o niego poprosi. Klucz działa jak drugie hasło: trafia do konfiguracji dodatku i jej kopii zapasowych, więc szyfruj kopie zapasowe HA. | puste |
-| **Poziom logowania** (`log_level`) | Szczegółowość logów w zakładce Logi: `info`, `debug` albo `trace`. `trace` zapisuje do logu pełne odpowiedzi dziennika (oceny, uwagi, treści wiadomości) - używaj tylko do diagnozy i wyłącz po niej. Linie synchronizacji mają znacznik źródła danych: `[INFO/API]` (API mobilne) albo `[INFO/WWW]` (strony WWW). Log trafia też do pliku `/data/vultron.log` (bieżący plik + 5 kopii po 1 MB) i zostaje tam po wyłączeniu `trace`. | `info` (nie rozumiesz, nie zmieniaj) |
+| **Poziom logowania** (`log_level`) | Szczegółowość logów w zakładce Logi: `info`, `debug` albo `trace`. `trace` zapisuje do logu pełne odpowiedzi dziennika (oceny, uwagi, treści wiadomości) - używaj tylko do diagnozy i wyłącz po niej. `debug` też zawiera dane osobowe (imiona dzieci, tytuły wydarzeń z kalendarza HA): przejrzyj log przed wklejeniem w zgłoszenie. Hasła i ciasteczek sesji nie ma w logu na żadnym poziomie. Linie synchronizacji mają znacznik źródła danych: `[INFO/API]` (API mobilne) albo `[INFO/WWW]` (strony WWW). Log trafia też do pliku `/data/vultron.log` (bieżący plik + 5 kopii po 1 MB) i zostaje tam po wyłączeniu `trace`. | `info` (nie rozumiesz, nie zmieniaj) |
 | **Tryb testowy (bez przerw nocnych i weekendowych)** (`test_mode`) | Pobiera dane także w nocy i w weekendy. Odstęp między pobraniami się nie zmienia (40-60 min, a z API mobilnym `mobile_interval`). Tylko do testów, na co dzień wyłącz. | `false` (nie rozumiesz, nie zmieniaj) |
 | **API mobilne (tylko eduVULCAN)** (`mobile_api`) | Dane bez przeglądarki, co 15 minut. Kiedy włączyć: [📱 API mobilne](#-api-mobilne-opcja-mobile_api). | wyłączona |
 | **Co ile minut pobierać dane (API mobilne)** (`mobile_interval`) | Tylko z `mobile_api`. Dni robocze w dzień, od 10 do 120 minut. Noce i weekendy bez zmian. | `15` |

@@ -16,7 +16,7 @@ configuration:
     description: "Tylko gdy masz włączone logowanie dwuskładnikowe: „Klucz główny” pokazany przy jego włączaniu (sam klucz base32, spacje dozwolone, nie adres otpauth://). Działa jak drugie hasło - kto go zna, generuje kody."
   log_level:
     name: "Poziom logowania"
-    description: "Określa szczegółowość logów w zakładce Logi. Domyślnie: info. Uwaga: trace zapisuje do logu pełne odpowiedzi dziennika (oceny, uwagi, treści wiadomości) - używaj tylko do diagnozy i wyłącz po niej. Znacznik [INFO/API] albo [INFO/WWW] pokazuje, skąd idą dane."
+    description: "Określa szczegółowość logów w zakładce Logi. Domyślnie: info. Uwaga: trace zapisuje do logu pełne odpowiedzi dziennika (oceny, uwagi, treści wiadomości) - używaj tylko do diagnozy i wyłącz po niej. debug też zawiera dane osobowe (imiona, wydarzenia z kalendarza) - przejrzyj log przed wklejeniem w zgłoszenie. Znacznik [INFO/API] albo [INFO/WWW] pokazuje, skąd idą dane."
   test_mode:
     name: "Tryb testowy (bez przerw nocnych i weekendowych)"
     description: "Pobiera dane także w nocy i w weekendy. Odstęp między pobraniami się nie zmienia. Tylko do testów, na co dzień wyłącz."

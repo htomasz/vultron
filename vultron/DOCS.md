@@ -21,7 +21,7 @@ Karty JavaScript dodatek rejestruje w zasobach Lovelace sam, przy każdym starci
 | `username` | eduVULCAN: adres e-mail. GPE Gdańsk: login konta podany przy rejestracji. | — |
 | `password` | Hasło do dziennika. | — |
 | `totp_secret` | Tylko eduVULCAN z logowaniem dwuskładnikowym: „Klucz główny” pokazany przy włączaniu 2FA (ten sam dodaj w aplikacji na telefonie). Działa jak drugie hasło. | puste |
-| `log_level` | `info`, `debug` albo `trace`. `trace` zapisuje do logu pełne odpowiedzi dziennika (oceny, uwagi, treści wiadomości): używaj tylko do diagnozy i wyłącz po niej. Linie synchronizacji mają znacznik źródła: `[INFO/API]` albo `[INFO/WWW]`. | `info` |
+| `log_level` | `info`, `debug` albo `trace`. `trace` zapisuje do logu pełne odpowiedzi dziennika (oceny, uwagi, treści wiadomości): używaj tylko do diagnozy i wyłącz po niej. `debug` też zawiera dane osobowe (imiona dzieci, tytuły wydarzeń z kalendarza HA): przejrzyj log przed wklejeniem w zgłoszenie. Linie synchronizacji mają znacznik źródła: `[INFO/API]` albo `[INFO/WWW]`. | `info` |
 | `test_mode` | Pomija przerwy z harmonogramu (nocne i weekendowe godziny pobierania). Odstęp między pobraniami zostaje. Tylko do testów. | `false` |
 | `mobile_api` | Dane bez przeglądarki, co 15 minut. Kiedy włączyć: niżej. | wyłączona |
 | `mobile_interval` | Tylko z `mobile_api`: co ile minut pobierać dane (10-120). | `15` |
