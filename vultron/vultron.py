@@ -251,6 +251,25 @@ MOBILE_WEB_REFRESH = CONFIG.get("mobile_web_refresh") is not False
 # USTAWIENIE DOCELOWEGO POZIOMU LOGOWANIA
 # ────────────────────────────────────────────────
 
+def _params_for_log(params):
+    """Parametry zapytania do logu trace bez klucza sesji dziennika (`key`)."""
+    if params is None:
+        return None
+    if isinstance(params, dict):
+        return {k: "***" if str(k).lower() == "key" else v for k, v in params.items()}
+    if isinstance(params, (list, tuple)):
+        return [(k, "***" if str(k).lower() == "key" else v) for k, v in params]
+    return "***"
+
+
+_RE_KEY_IN_BODY = re.compile(r'("key"\s*:\s*")[^"]*', re.IGNORECASE)
+
+
+def _body_for_log(text: str) -> str:
+    """Odpowiedź do logu trace bez kluczy sesji uczniów (pole "key" w /api/Context)."""
+    return _RE_KEY_IN_BODY.sub(r"\1***", text)
+
+
 _raw_debug = CONFIG.get("debug", False)
 _log_level_conf = CONFIG.get("log_level", "debug" if _raw_debug else "info").lower()
 
@@ -270,21 +289,21 @@ if _log_level_conf == "trace":
     async def _patched_async_request(self, method, url, **kwargs):
         logger.trace("-> [HTTP ASYNC] %s %s", method, url)
         if "params" in kwargs:
-            logger.trace("   Params: %s", kwargs["params"])
+            logger.trace("   Params: %s", _params_for_log(kwargs["params"]))
         if "json" in kwargs:
             logger.trace("   Payload: %s", kwargs["json"])
         res = await _orig_async_req(self, method, url, **kwargs)
-        logger.trace("<- [HTTP ASYNC] %s %s | Kod: %s | Odpowiedź: %s", method, url, res.status_code, res.text[:1500])
+        logger.trace("<- [HTTP ASYNC] %s %s | Kod: %s | Odpowiedź: %s", method, url, res.status_code, _body_for_log(res.text[:1500]))
         return res
 
     def _patched_sync_request(self, method, url, **kwargs):
         logger.trace("-> [HTTP SYNC]  %s %s", method, url)
         if "params" in kwargs:
-            logger.trace("   Params: %s", kwargs["params"])
+            logger.trace("   Params: %s", _params_for_log(kwargs["params"]))
         if "json" in kwargs:
             logger.trace("   Payload: %s", kwargs["json"])
         res = _orig_sync_req(self, method, url, **kwargs)
-        logger.trace("<-[HTTP SYNC]  %s %s | Kod: %s | Odpowiedź: %s", method, url, res.status_code, res.text[:1500])
+        logger.trace("<-[HTTP SYNC]  %s %s | Kod: %s | Odpowiedź: %s", method, url, res.status_code, _body_for_log(res.text[:1500]))
         return res
 
     httpx.AsyncClient.request = _patched_async_request

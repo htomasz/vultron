@@ -1103,6 +1103,29 @@ def test_url_for_log_drops_query_and_credentials(v, url, expected):
     assert edu_util._url_for_log(url) == expected
 
 
+@pytest.mark.parametrize("params, expected", [
+    ({"key": "SEKRET", "idDziennik": "7"}, {"key": "***", "idDziennik": "7"}),
+    ({"Key": "SEKRET"}, {"Key": "***"}),
+    ([("key", "SEKRET"), ("x", 1)], [("key", "***"), ("x", 1)]),
+    ({"dataOd": "2026-12-01"}, {"dataOd": "2026-12-01"}),
+    (None, None),
+    ("key=SEKRET", "***"),  # gotowy tekst zapytania: nie parsujemy, ukrywamy całość
+])
+def test_params_for_log_hides_session_key(v, params, expected):
+    assert v._params_for_log(params) == expected
+
+
+@pytest.mark.parametrize("body, expected", [
+    ('{"uczniowie":[{"key":"SEKRET","uczen":"Jan Kowalski"}]}',
+     '{"uczniowie":[{"key":"***","uczen":"Jan Kowalski"}]}'),
+    ('{"Key" : "SEKRET", "keyX": "zostaje"}', '{"Key" : "***", "keyX": "zostaje"}'),
+    ('{"globalKeySkrzynka":"zostaje"}', '{"globalKeySkrzynka":"zostaje"}'),
+    ('zwykły tekst', 'zwykły tekst'),
+])
+def test_body_for_log_hides_session_key(v, body, expected):
+    assert v._body_for_log(body) == expected
+
+
 # Wektory RFC 6238 (SHA1, klucz ASCII "12345678901234567890"), 6 ostatnich cyfr.
 _RFC6238_B32 = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
 
