@@ -1948,9 +1948,11 @@ def _subject_summary(p_item: dict, srednie_wlaczone: bool = True) -> dict:
         for o in (kol.get("oceny") or []):
             v, dt = str(o.get("wpis", "")), str(o.get("dataOceny", ""))
             wpis = {"w": v, "d": dt[:5], "i": clean_text(desc)}
-            # Szkoła z wyłączonymi średnimi wag nie używa (zwykle 0.00) - nie pokazujemy ich.
-            waga = _weight_value(o.get("waga")) if srednie_wlaczone else None
-            if waga is not None:
+            # Szkoła z wyłączonymi średnimi zwykle zostawia wagi 0.00 (nieustawione) -
+            # tych nie pokazujemy. Część szkół ustawia jednak wagi mimo wyłączonych
+            # średnich (widać je w aplikacji eduVULCAN), więc niezerowe zostają.
+            waga = _weight_value(o.get("waga"))
+            if waga is not None and (srednie_wlaczone or waga > 0):
                 wpis["waga"] = waga
             if o.get("idOcenaPoprawiona") is not None:
                 poprawione.append(wpis)

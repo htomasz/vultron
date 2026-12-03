@@ -1049,11 +1049,22 @@ def test_weight_value(v, waga, expected):
     assert v._weight_value(waga) == expected
 
 
-def test_subject_summary_no_weights_when_averages_disabled(v):
-    # isSredniaAndPunkty = false: Vulcan wag nie używa (zwykle 0.00), więc pola "waga" nie ma.
-    s = v._subject_summary(_przedmiot(), srednie_wlaczone=False)
+def test_subject_summary_zero_weights_hidden_when_averages_disabled(v):
+    # isSredniaAndPunkty = false i wagi 0.00 (nieustawione): pola "waga" nie ma.
+    p = {"kolumnyOcenyCzastkowe": [{"kategoriaKolumny": "Sprawdzian", "nazwaKolumny": "", "oceny": [
+        {"wpis": "5", "dataOceny": "01.10.2026", "waga": 0.0},
+        {"wpis": "3", "dataOceny": "02.10.2026", "waga": "0,00"},
+    ]}]}
+    s = v._subject_summary(p, srednie_wlaczone=False)
     assert all("waga" not in o for o in s["oceny"])
-    assert [o["w"] for o in s["oceny"]] == ["5", "4+", "47 (%)", "np"]
+
+
+def test_subject_summary_set_weights_kept_when_averages_disabled(v):
+    # Szkoła z wyłączonymi średnimi, ale z ustawionymi wagami: niezerowe zostają.
+    s = v._subject_summary(_przedmiot(), srednie_wlaczone=False)
+    assert [o.get("waga") for o in s["oceny"]] == [2.0, 1.0, 1.0, 1.0]
+    # średnia dalej bez wag, jak dotąd: (5 + 4.5) / 2
+    assert (s["srednia"], s["srednia_zrodlo"]) == (4.75, "wyliczona")
 
 
 def test_subject_summary_average_from_api(v):
