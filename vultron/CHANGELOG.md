@@ -1,4 +1,8 @@
 # 🧩 Changelog
+## **8.1.9 - Sydharb** — 2026-12-03
+- **Nowość: waga oceny w atrybucie sensora (#106)** — każda ocena cząstkowa w `lista_przedmiotow` ma pole `waga` (liczba, np. `2.0`), z którego Vultron i tak liczył średnią. W szkołach z wyłączonymi średnimi wagi zwykle są `0.00` (nieustawione) i wtedy pola nie ma; ustawione (niezerowe) wagi są pokazywane, choć średnia liczy się dalej bez wag. Brak albo zła wartość = brak pola. Działa też z `mobile_api`. Wykrywanie nowych ocen bez zmian. Karty wagi jeszcze nie pokazują, można jej użyć we własnych dashboardach i automatyzacjach. Dzięki, [xtronets](https://github.com/xtronets)!
+- **Testy:** zamiana wagi na liczbę (przecinek, zła wartość, ujemna, `inf`, `nan`), szkoła z wyłączonymi średnimi: wagi zerowe ukryte, ustawione pokazane.
+
 ## **8.1.8 - Sydharb** — 2026-12-03
 - **Naprawa przycisków w oknach kart (#108)** — frontend Home Assistanta nie dostarcza już elementu `mwc-button`, więc „Zamknij” i „Oznacz jako przeczytaną / nieprzeczytaną” wyświetlały się jako zwykły tekst. Teraz to `ha-button` w 8 kartach; kliknięcia działają jak dotąd. Dzięki, [keysim86](https://github.com/keysim86)!
 

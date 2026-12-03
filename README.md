@@ -63,7 +63,7 @@ Konta GPE Gdańsk mogą korzystać z opcjonalnego dostawcy `gdansk`. Konfiguracj
 - 🏴‍☠️ **Kradzione:** pomysł logowania przez API mobilne eduVULCAN podpatrzony w [dampud/vulcan](https://github.com/dampud/vulcan) (AGPL-3.0), a oni w [iris](https://github.com/bbrjpl1310b/iris) (AGPL-3.0). Implementacja w Vultronie (`vultron/hebe.py`) jest napisana od nowa (GPL-3.0-or-later). Dzięki!
 
 ##
- **Wersja:** 8.1.8 \
+ **Wersja:** 8.1.9 \
 **Nazwa Kodowa:** [Sydharb](https://en.wikipedia.org/wiki/List_of_unusual_units_of_measurement#Sydharb) 🌊🌊
 
 
@@ -451,6 +451,8 @@ Karta posiada trzy widoki:
 - **PRZEDMIOTY** — oceny pogrupowane według przedmiotu ze średnią oraz ocenami proponowaną i końcową
 - **NAJNOWSZE** — wszystkie oceny posortowane chronologicznie
 - **KOŃCOWE** — oceny proponowane i końcowe w postaci cyfr (1–6) dla wszystkich przedmiotów wraz ze średnimi (bez Zachowania)
+
+Własne dashboardy i automatyzacje: atrybut `lista_przedmiotow` to lista przedmiotów (`przedmiot`, `srednia`, `oceny`, …). Każda ocena w `oceny` ma pola `w` (ocena), `d` (data) i `i` (opis) oraz `waga` (np. `2.0`), jeśli szkoła ją ustawiła (wagi `0.00` w szkołach bez średnich są pomijane).
 
 ### ✉️ Wiadomości (Licznik i Lista)
 ```yaml
