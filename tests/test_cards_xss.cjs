@@ -408,3 +408,44 @@ test('karty wiadomości: wspólne funkcje szkoły i przedszkola identyczne', () 
     assert.equal(preschool[name], school[name], `${name}: różni się między kartami wiadomości`);
   }
 });
+
+// Elementy usunięte z frontendu HA: karta z takim elementem pokazuje goły tekst
+// albo nic (#108: mwc-button). Źródło: blog deweloperów HA, „Frontend component
+// updates” 2026.5–2026.12.
+const USUNIETE_Z_HA = [
+  /^mwc-/, // wszystkie od 2026.12
+  /^paper-/,
+  /^ha-fab$/, // 2026.5
+  /^ha-textfield$/, // 2026.5
+  /^ha-radio$/, // 2026.6
+  /^ha-top-app-bar$/, // 2026.6
+  /^ha-formfield$/, // 2026.11
+  /^ha-md-list(-item)?$/, // 2026.11
+  /^ha-list$/, // 2026.12
+  /^ha-list-item$/,
+  /^ha-check-list-item$/,
+  /^ha-radio-list-item$/,
+];
+
+// Elementy z kodu karty (znaczniki i createElement), które HA już usunął.
+function usunieteElementy(src) {
+  const nazwy = new Set();
+  for (const m of src.matchAll(/<([a-z][a-z0-9]*-[a-z0-9-]+)(?![a-z0-9-])/g)) nazwy.add(m[1]);
+  for (const m of src.matchAll(/createElement\(\s*['"`]([a-z][a-z0-9]*-[a-z0-9-]+)['"`]/g)) nazwy.add(m[1]);
+  return [...nazwy].filter((n) => USUNIETE_Z_HA.some((re) => re.test(n))).sort();
+}
+
+test('usunięte elementy HA: kontrola samego wykrywania', () => {
+  assert.deepEqual(
+    usunieteElementy('<mwc-button>x</mwc-button> <ha-list-item></ha-list-item> document.createElement("paper-input")'),
+    ['ha-list-item', 'mwc-button', 'paper-input'],
+  );
+  // Następcy i elementy wciąż dostępne nie są zgłaszane.
+  assert.deepEqual(usunieteElementy('<ha-list-item-base></ha-list-item-base><ha-button></ha-button><ha-icon-button>'), []);
+});
+
+for (const file of Object.keys(SOURCES)) {
+  test(`${file}: bez elementów usuniętych z frontendu HA`, () => {
+    assert.deepEqual(usunieteElementy(SOURCES[file]()), []);
+  });
+}
