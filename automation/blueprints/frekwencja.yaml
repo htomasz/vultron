@@ -2,6 +2,8 @@ blueprint:
   name: "Vultron: Alert Frekwencji (Nieobecności i Spóźnienia)"
   description: "Wykrywa nowe wpisy we frekwencji i dopasowuje je do przedmiotu z planu lekcji."
   domain: automation
+  homeassistant:
+    min_version: "2024.10.0"
   input:
     vultron_freq_sensor:
       name: "Sensor frekwencji"
@@ -25,12 +27,12 @@ blueprint:
 
 mode: parallel
 
-trigger:
-  - platform: state
+triggers:
+  - trigger: state
     entity_id: !input vultron_freq_sensor
     attribute: wpisy
 
-action:
+actions:
   - variables:
       # Mapowanie kodów Vulkana na polskie opisy
       cat_map:

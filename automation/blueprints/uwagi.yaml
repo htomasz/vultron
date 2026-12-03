@@ -2,6 +2,8 @@ blueprint:
   name: "Vultron: Alert Uwag i Pochwał"
   description: "Wykrywa nowe wpisy (uwagi, pochwały, informacje) w dzienniku i wysyła powiadomienia."
   domain: automation
+  homeassistant:
+    min_version: "2024.10.0"
   input:
     vultron_uwagi_sensor:
       name: "Sensor uwag"
@@ -18,12 +20,12 @@ blueprint:
 
 mode: parallel
 
-trigger:
-  - platform: state
+triggers:
+  - trigger: state
     entity_id: !input vultron_uwagi_sensor
     attribute: uwagi
 
-action:
+actions:
   - variables:
       # Pobieramy ID starych wpisów, aby wykryć tylko te nowe
       old_uwagi: >

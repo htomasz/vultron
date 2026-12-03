@@ -56,7 +56,7 @@ class VultronPlanCard extends HTMLElement {
         <ha-card>
           <div style="padding: 16px; position: relative;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 2px solid var(--primary-color); padding-bottom: 8px;">
-              <ha-icon-button id="prev-week" style="--mdc-icon-button-size: 32px; cursor: pointer; color: var(--primary-color);">
+              <ha-icon-button id="prev-week" label="Poprzedni tydzień" style="--mdc-icon-button-size: 32px; --ha-icon-button-size: 32px; cursor: pointer; color: var(--primary-color);">
                 <ha-icon icon="mdi:chevron-left"></ha-icon>
               </ha-icon-button>
 
@@ -65,7 +65,7 @@ class VultronPlanCard extends HTMLElement {
                 <div id="week-label" style="font-weight: bold; font-size: 0.8em; color: var(--primary-color); text-transform: uppercase; letter-spacing: 1px; margin-top: 2px;"></div>
               </div>
 
-              <ha-icon-button id="next-week" style="--mdc-icon-button-size: 32px; cursor: pointer; color: var(--primary-color);">
+              <ha-icon-button id="next-week" label="Następny tydzień" style="--mdc-icon-button-size: 32px; --ha-icon-button-size: 32px; cursor: pointer; color: var(--primary-color);">
                 <ha-icon icon="mdi:chevron-right"></ha-icon>
               </ha-icon-button>
             </div>

@@ -2,6 +2,8 @@ blueprint:
   name: "Vultron: Alert Nowej Wiadomości"
   description: "Wykrywa nowe wiadomości w dzienniku EduVulcan i wysyła powiadomienia."
   domain: automation
+  homeassistant:
+    min_version: "2024.10.0"
   input:
     vultron_msg_sensor:
       name: "Sensor wiadomości"
@@ -18,12 +20,12 @@ blueprint:
 
 mode: parallel
 
-trigger:
-  - platform: state
+triggers:
+  - trigger: state
     entity_id: !input vultron_msg_sensor
     attribute: wiadomosci
 
-action:
+actions:
   - variables:
       # Generujemy sygnatury dla starych wiadomości (zabezpieczenie przed duplikatami)
       old_sigs: >

@@ -1,4 +1,8 @@
 # 🧩 Changelog
+## **8.1.10 - Sydharb** — 2026-12-03
+- **Karty planu lekcji, planu zajęć i obecności przedszkolnej: strzałki znów 32 px** — nowy frontend HA buduje `ha-icon-button` na `ha-button` i rozmiar bierze z `--ha-icon-button-size` (domyślnie 48 px), a dotychczasowe `--mdc-icon-button-size` ignoruje; nagłówki kart były przez to wyższe. Karty ustawiają teraz obie zmienne, więc wyglądają tak samo w starszych i nowych wersjach HA. Strzałki mają też podpis („Poprzedni tydzień” itd.) dla czytników ekranu i jako dymek. Kliknięcia bez zmian.
+- **Blueprinty: składnia z HA 2024.10** — `triggers:` / `- trigger: state` / `actions:` zamiast `trigger:` / `- platform: state` / `action:`. Stara składnia działała, ale edytor HA pokazywał przy wyzwalaczu „Error in describing trigger”. Blueprinty wymagają teraz HA 2024.10 lub nowszego (dodatek i tak wymaga 2024.12). Już zaimportowane blueprinty działają dalej; nową wersję trzeba zaimportować ponownie.
+
 ## **8.1.9 - Sydharb** — 2026-12-03
 - **Nowość: waga oceny w atrybucie sensora (#106)** — każda ocena cząstkowa w `lista_przedmiotow` ma pole `waga` (liczba, np. `2.0`), z którego Vultron i tak liczył średnią. W szkołach z wyłączonymi średnimi wagi zwykle są `0.00` (nieustawione) i wtedy pola nie ma; ustawione (niezerowe) wagi są pokazywane, choć średnia liczy się dalej bez wag. Brak albo zła wartość = brak pola. Działa też z `mobile_api`. Wykrywanie nowych ocen bez zmian. Karty wagi jeszcze nie pokazują, można jej użyć we własnych dashboardach i automatyzacjach. Dzięki, [xtronets](https://github.com/xtronets)!
 - **Testy:** zamiana wagi na liczbę (przecinek, zła wartość, ujemna, `inf`, `nan`), szkoła z wyłączonymi średnimi: wagi zerowe ukryte, ustawione pokazane.
