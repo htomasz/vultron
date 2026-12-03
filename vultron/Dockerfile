@@ -12,7 +12,9 @@ LABEL \
 
 ENV PYTHONUNBUFFERED=1
 
-RUN apk add --no-cache \
+# apk upgrade: poprawki bezpieczeństwa także dla paczek z obrazu bazowego
+# (np. libssl3, busybox) przy każdym buildzie, bez czekania na nową bazę.
+RUN apk upgrade --no-cache && apk add --no-cache \
     python3 \
     py3-pip \
     chromium \
