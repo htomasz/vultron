@@ -11,6 +11,7 @@ import hmac
 import json
 import logging
 import logging.handlers
+import math
 import os
 import re
 import secrets
@@ -1911,14 +1912,15 @@ def _grade_value(wpis) -> tuple[str, float] | None:
 
 
 def _weight_value(waga) -> float | None:
-    """Waga oceny do atrybutu sensora: liczba >= 0 lub None (brak/zła wartość)."""
+    """Waga oceny do atrybutu sensora: skończona liczba >= 0 lub None (brak/zła
+    wartość). inf/nan odrzucamy: httpx (allow_nan=False) nie wyśle ich do HA."""
     if waga is None or isinstance(waga, bool):
         return None
     try:
         w = float(str(waga).replace(",", "."))
     except ValueError:
         return None
-    return round(w, 2) if w >= 0 else None
+    return round(w, 2) if math.isfinite(w) and w >= 0 else None
 
 
 def _subject_summary(p_item: dict, srednie_wlaczone: bool = True) -> dict:
@@ -1946,7 +1948,8 @@ def _subject_summary(p_item: dict, srednie_wlaczone: bool = True) -> dict:
         for o in (kol.get("oceny") or []):
             v, dt = str(o.get("wpis", "")), str(o.get("dataOceny", ""))
             wpis = {"w": v, "d": dt[:5], "i": clean_text(desc)}
-            waga = _weight_value(o.get("waga"))
+            # Szkoła z wyłączonymi średnimi wag nie używa (zwykle 0.00) - nie pokazujemy ich.
+            waga = _weight_value(o.get("waga")) if srednie_wlaczone else None
             if waga is not None:
                 wpis["waga"] = waga
             if o.get("idOcenaPoprawiona") is not None:

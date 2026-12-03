@@ -1043,9 +1043,17 @@ def test_subject_summary_grades_and_correction(v):
 
 @pytest.mark.parametrize("waga,expected", [
     (2, 2.0), ("1,5", 1.5), ("0.00", 0.0), (None, None), ("abc", None), (-1, None), (True, None),
+    ("inf", None), ("1e999", None), (float("inf"), None), ("nan", None),
 ])
 def test_weight_value(v, waga, expected):
     assert v._weight_value(waga) == expected
+
+
+def test_subject_summary_no_weights_when_averages_disabled(v):
+    # isSredniaAndPunkty = false: Vulcan wag nie używa (zwykle 0.00), więc pola "waga" nie ma.
+    s = v._subject_summary(_przedmiot(), srednie_wlaczone=False)
+    assert all("waga" not in o for o in s["oceny"])
+    assert [o["w"] for o in s["oceny"]] == ["5", "4+", "47 (%)", "np"]
 
 
 def test_subject_summary_average_from_api(v):
