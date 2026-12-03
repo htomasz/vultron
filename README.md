@@ -459,6 +459,8 @@ Karta posiada trzy widoki:
 - **NAJNOWSZE** — wszystkie oceny posortowane chronologicznie
 - **KOŃCOWE** — oceny proponowane i końcowe w postaci cyfr (1–6) dla wszystkich przedmiotów wraz ze średnimi (bez Zachowania)
 
+Własne dashboardy i automatyzacje: atrybut `lista_przedmiotow` to lista przedmiotów (`przedmiot`, `srednia`, `oceny`, …). Każda ocena w `oceny` ma pola `w` (ocena), `d` (data) i `i` (opis) oraz `waga` (np. `2.0`), jeśli szkoła ją ustawiła (wagi `0.00` w szkołach bez średnich są pomijane).
+
 ### ✉️ Wiadomości (Licznik i Lista)
 ```yaml
 type: custom:vultron-messages-card
