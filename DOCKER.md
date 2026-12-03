@@ -400,6 +400,12 @@ docker inspect homeassistant --format '{{range $k, $v := .NetworkSettings.Networ
 Jeśli wynikiem jest słowo `host` — napisz o tym, to wymaga innej wersji
 pliku `compose.yaml` niż ta z Kroku 9.
 
+**Home Assistant na innym komputerze:** w sieci domowej `http://` i `ws://`
+(np. `http://192.168.1.10:8123/api`) są w porządku. Jeśli HA jest **poza
+Twoją siecią** (inny dom, serwer w internecie), używaj tylko `https://` i
+`wss://`. Przez `http://` token z Kroku 1 (pełny dostęp do HA) idzie
+przez internet otwartym tekstem.
+
 ---
 
 ## To wszystko!

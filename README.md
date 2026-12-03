@@ -47,7 +47,7 @@
 > &nbsp;
 
 
-# Vultron (Sydharb)
+# Vultron (Beard-second)
 **Vultron** to **totalnieNIEzaawansowana** integracja Home Assistant z systemem dziennika elektronicznego **EduVulcan.pl**. Dodatek został zaprojektowany, aby dostarczać rodzicom i uczniom kluczowe informacje o edukacji w sposób przejrzysty, zautomatyzowany i bezpieczny.
 
 Dane z eduVULCAN Vultron pobiera na dwa sposoby:
@@ -63,8 +63,8 @@ Konta GPE Gdańsk mogą korzystać z opcjonalnego dostawcy `gdansk`. Konfiguracj
 - 🏴‍☠️ **Kradzione:** pomysł logowania przez API mobilne eduVULCAN podpatrzony w [dampud/vulcan](https://github.com/dampud/vulcan) (AGPL-3.0), a oni w [iris](https://github.com/bbrjpl1310b/iris) (AGPL-3.0). Implementacja w Vultronie (`vultron/hebe.py`) jest napisana od nowa (GPL-3.0-or-later). Dzięki!
 
 ##
- **Wersja:** 8.1.5 \
-**Nazwa Kodowa:** [Sydharb](https://en.wikipedia.org/wiki/List_of_unusual_units_of_measurement#Sydharb) 🌊🌊
+ **Wersja:** 9.0.0 \
+**Nazwa Kodowa:** [Beard-second](https://en.wikipedia.org/wiki/List_of_unusual_units_of_measurement#Beard-second) 🧔⏱️
 
 
 # 📖 Spis treści
@@ -248,7 +248,7 @@ W zakładce **Konfiguracja** zainstalowanego dodatku wypełnij dane dostępowe:
 | **Nazwa użytkownika** (`username`) | eduVULCAN: adres e-mail. GPE Gdańsk: login konta podany przy rejestracji (może różnić się od adresu e-mail). | `rodzic@email.pl` |
 | **Hasło** (`password`) | Hasło do e-dziennika. | `TwojeTajneHasło` |
 | **Klucz 2FA (tylko eduVULCAN, opcjonalnie)** (`totp_secret`) | Tylko przy włączonym logowaniu dwuskładnikowym. Przy włączaniu 2FA na eduvulcan.pl skopiuj pole **Klucz główny** tutaj i ten sam klucz dodaj w aplikacji na telefonie. Vultron sam wpisze kod, gdy eduVULCAN o niego poprosi. Klucz działa jak drugie hasło: trafia do konfiguracji dodatku i jej kopii zapasowych, więc szyfruj kopie zapasowe HA. | puste |
-| **Poziom logowania** (`log_level`) | Szczegółowość logów w zakładce Logi: `info`, `debug` albo `trace`. `trace` zapisuje do logu pełne odpowiedzi dziennika (oceny, uwagi, treści wiadomości) - używaj tylko do diagnozy i wyłącz po niej. Linie synchronizacji mają znacznik źródła danych: `[INFO/API]` (API mobilne) albo `[INFO/WWW]` (strony WWW). Log trafia też do pliku `/data/vultron.log` (bieżący plik + 5 kopii po 1 MB) i zostaje tam po wyłączeniu `trace`. | `info` (nie rozumiesz, nie zmieniaj) |
+| **Poziom logowania** (`log_level`) | Szczegółowość logów w zakładce Logi: `info`, `debug` albo `trace`. `trace` zapisuje do logu pełne odpowiedzi dziennika (oceny, uwagi, treści wiadomości) - używaj tylko do diagnozy i wyłącz po niej. `debug` też zawiera dane osobowe (imiona dzieci, tytuły wydarzeń z kalendarza HA): przejrzyj log przed wklejeniem w zgłoszenie. Hasła i ciasteczek sesji nie ma w logu na żadnym poziomie. Linie synchronizacji mają znacznik źródła danych: `[INFO/API]` (API mobilne) albo `[INFO/WWW]` (strony WWW). Log trafia też do pliku `/data/vultron.log` (bieżący plik + 5 kopii po 1 MB) i zostaje tam po wyłączeniu `trace`. | `info` (nie rozumiesz, nie zmieniaj) |
 | **Tryb testowy (bez przerw nocnych i weekendowych)** (`test_mode`) | Pobiera dane także w nocy i w weekendy. Odstęp między pobraniami się nie zmienia (40-60 min, a z API mobilnym `mobile_interval`). Tylko do testów, na co dzień wyłącz. | `false` (nie rozumiesz, nie zmieniaj) |
 | **API mobilne (tylko eduVULCAN)** (`mobile_api`) | Dane bez przeglądarki, co 15 minut. Kiedy włączyć: [📱 API mobilne](#-api-mobilne-opcja-mobile_api). | wyłączona |
 | **Co ile minut pobierać dane (API mobilne)** (`mobile_interval`) | Tylko z `mobile_api`. Dni robocze w dzień, od 10 do 120 minut. Noce i weekendy bez zmian. | `15` |
@@ -800,7 +800,7 @@ actions:
 Jeśli napotkasz problemy z logowaniem:
 1. Sprawdź zakładkę **Logi** dodatku (Docker: `docker compose logs -f`). Wszystkie błędy są tam opisywane w czasie rzeczywistym.
 2. Sprawdź `sensor.vultron_status`: atrybut `error` mówi, co poszło nie tak, a `last_success` kiedy ostatnio się udało.
-3. Gdy logowanie do eduVULCAN się nie powiedzie, dodatek zapisuje zrzut ekranu przeglądarki w `/config/www/vultron/` pod losową nazwą `vultron_auth_error_<losowy_ciąg>.png`. Dokładny adres (`/local/vultron/...`) jest w logu dodatku. Nowy zrzut usuwa poprzedni.
+3. Gdy logowanie do eduVULCAN się nie powiedzie, Vultron zapisuje zrzut ekranu przeglądarki pod losową nazwą `vultron_auth_error_<losowy_ciąg>.png`, z prawami tylko dla właściciela: dodatek HA w `/config/vultron/` (np. przez Samba albo File editor), Docker w `data/zrzuty/`. Dokładna ścieżka jest w logu. Nowy zrzut usuwa poprzedni. Zrzut nie jest już dostępny przez `/local/` (wcześniej leżał w publicznym `/config/www/vultron/`; stare zrzuty Vultron usuwa sam).
    > ⚠️ **Zrzut może zawierać dane prywatne.** Zależnie od momentu błędu widać na nim stronę logowania z wpisanym loginem (adresem e-mail) albo stronę po zalogowaniu, np. wybór profilu z imionami i nazwiskami dzieci. Pliki z `/local/` Home Assistant udostępnia **bez logowania** każdemu, kto zna adres (stąd losowa nazwa). Zrzut nie jest usuwany automatycznie, zostaje do następnego błędu. Po diagnozie usuń plik, a przed wysłaniem w zgłoszeniu zamaż dane.
 4. Przy `authentication_error` patrz „Wpisałem złe hasło” w sekcji Docker.
 5. Z `mobile_api`: linie `[MOBILE]` w logu mówią, którą drogą poszedł cykl i dlaczego (rejestracja, sekcja z błędem, powrót do stron WWW). Nie zawierają sekretów, ale mogą zawierać imię i nazwisko ucznia oraz frekwencję, więc przed wklejeniem zamaż je.
@@ -830,7 +830,7 @@ Znalazłeś błąd lub masz pomysł na nową funkcję? Postępuj zgodnie z poni�
 ## 🗑️ Odinstalowanie
 Jeśli zdecydujesz się usunąć dodatek:
 1. Odinstaluj Vultron w **Ustawienia → Aplikacje**.
-2. Ręcznie usuń folder `/config/www/vultron`.
+2. Ręcznie usuń foldery `/config/www/vultron` (karty) i `/config/vultron` (zrzuty błędów logowania).
 3. Usuń wpisy kart (filtr po vultron_) w `Ustawienia → Pulpity sterujące → Zasoby`
 4. Z `mobile_api`: urządzenie zostaje zarejestrowane na koncie eduVULCAN (patrz [Bezpieczeństwo](#bezpieczeństwo) w sekcji API mobilnego).
 
