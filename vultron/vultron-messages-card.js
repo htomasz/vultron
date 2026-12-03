@@ -260,8 +260,8 @@ class VultronMessagesCard extends HTMLElement {
               </div>
               <div id="m-body" class="msg-modal-body"></div>
               <div style="margin-top: 20px; text-align: center;">
-                <mwc-button id="btn-status" style="display: none;"></mwc-button>
-                <mwc-button raised id="btn-close">Zamknij</mwc-button>
+                <ha-button appearance="plain" id="btn-status" style="display: none;"></ha-button>
+                <ha-button id="btn-close">Zamknij</ha-button>
               </div>
             </div>
           </div>

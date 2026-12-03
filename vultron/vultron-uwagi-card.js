@@ -155,7 +155,7 @@ class VultronUwagiCard extends HTMLElement {
               </div>
               <div id="m-uwagi-body" class="uwagi-modal-body"></div>
               <div style="margin-top: 20px; text-align: center;">
-                <mwc-button raised id="uwagi-btn-close">Zamknij</mwc-button>
+                <ha-button id="uwagi-btn-close">Zamknij</ha-button>
               </div>
             </div>
           </div>
