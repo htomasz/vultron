@@ -39,9 +39,7 @@ klucz do drzwi, tylko cyfrowy.
    chwilę.
 9. **Uwaga:** taki token daje pełny dostęp do Twojego Home Assistanta (tak jak
    Twoje konto). Nie wysyłaj go nikomu, a gdy przestaniesz używać Vultrona —
-   usuń go w tym samym miejscu, w którym go utworzyłeś. Po kroku 6 warto też
-   ograniczyć dostęp do plików z tokenem i hasłem tylko dla siebie:
-   `chmod 600 secrets/ha_token.txt data/options.json`.
+   usuń go w tym samym miejscu, w którym go utworzyłeś.
 
 ---
 
@@ -125,6 +123,12 @@ Przykład jak to powinno wyglądać po wypełnieniu:
 
 Zapisz: `Ctrl+O`, `Enter`, `Ctrl+X`.
 
+Teraz ogranicz dostęp do plików z tokenem i hasłem tylko dla siebie:
+
+```bash
+chmod 600 secrets/ha_token.txt data/options.json
+```
+
 **GPE Gdańsk** (`uonetplus.edu.gdansk.pl`) zamiast eduVULCAN: wpisz login konta GPE (może różnić się od
 adresu e-mail). `student_name` z dokładnym imieniem i nazwiskiem pobiera jednego ucznia, puste pole
 pobiera wszystkich:
@@ -162,6 +166,10 @@ logowanie przez przeglądarkę (osiągnięcia i przedszkole przestają się wted
 w zasobach dashboardu tylko te karty (nazwy jak w `type: custom:...`), a pozostałe karty Vultrona usuwa.
 Aplikacja HA pobiera wtedy mniej plików przy starcie. Karty z nowszych wersji trzeba dopisać ręcznie.
 Puste pole albo brak opcji: wszystkie karty.
+
+**Opcjonalnie: własny kalendarz z zajęciami.** Własne zajęcia (basen, angielski) Vultron bierze z
+kalendarza HA `calendar.local_szkola`. Inną nazwę ustawisz polem `"calendar_entity": "calendar.twoj_kalendarz"`.
+Ta opcja działa tylko w Dockerze. Opis: [README → własne zajęcia](README.md#️-plan-lekcji--własne-zajęcia-z-kalendarza-ha-opcjonalnie).
 
 ---
 
@@ -375,8 +383,9 @@ bez `totp_secret`) Vultron przestaje próbować
 (`sensor.vultron_status` ma stan `authentication_error`). Kontener dalej
 działa, ale już się nie loguje, więc `restart: unless-stopped` nie powtarza
 prób. Popraw hasło (albo `totp_secret`) w `data/options.json`, zaloguj się ręcznie na
-eduvulcan.pl, potem `docker compose restart`. Przy GPE Gdańsk działa to tak
-samo, a stan pokazuje `sensor.vultron_gdansk_status`.
+eduvulcan.pl, potem `docker compose restart`. GPE Gdańsk działa podobnie, ale
+za błąd logowania liczy też zbyt wolną odpowiedź portalu i wygasłą sesję. Stan
+pokazuje `sensor.vultron_gdansk_status`, szczegóły: [GDANSK.pl.md](GDANSK.pl.md).
 
 ### Vultron ciągle się restartuje / wyłącza
 
@@ -409,5 +418,5 @@ przez internet otwartym tekstem.
 
 Jeśli dotarłeś do końca i widzisz swoje dane w Home Assistant — Vultron
 działa poprawnie. Możesz teraz dodać ładne "karty" na swój dashboard,
-żeby widzieć te dane w wygodnej formie (to już osobny, dodatkowy krok —
-zapytaj, jeśli chcesz instrukcję).
+żeby widzieć te dane w wygodnej formie. Instrukcja: [README → Konfiguracja Kart
+Dashboardu](README.md#-konfiguracja-kart-dashboardu).

@@ -2,7 +2,7 @@ alias: "Vultron: Alert Frekwencji"
 description: ""
 triggers:
   - entity_id:
-      - sensor.vultron_freq_**
+      - sensor.vultron_freq_***
     attribute: wpisy
     trigger: state
 actions:

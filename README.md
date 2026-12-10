@@ -128,7 +128,7 @@ Sprawdź ręcznie logowanie w oryginalnym dzienniku przez W W W.
 - 📱 **API mobilne (opcjonalnie, płatna wersja eduVULCAN):** dane eduVULCAN bez przeglądarki, co 15 minut (do ustawienia), przez te same encje i karty. Szczegóły: [📱 API mobilne](#-api-mobilne-opcja-mobile_api).
 - 🛠️ **Zero-Click UI:** Dodatek automatycznie rejestruje wymagane karty JavaScript w zasobach Lovelace (Resources) przy każdym starcie.
 - 🕵️ **System Anty-Detekcyjny:**
-  - Harmonogram poniżej dotyczy eduVULCAN. GPE Gdańsk pobiera co 40-60 min także w weekendy, z przerwą nocną 01:00-06:00 codziennie.
+  - Harmonogram poniżej dotyczy eduVULCAN. GPE Gdańsk pobiera co 40-60 min także w weekendy, z przerwą nocną 01:00-05:59 codziennie.
   - Zapytania do serwerów Vulcan wysyłane są w losowych odstępach (40-60 min) w dni robocze. Z API mobilnym: co `mobile_interval` minut (domyślnie 15, minimum 10) ±2 minuty.
   - **Weekendy:** pobieranie tylko o stałych porach (sobota 8:00, 16:00, 23:00; niedziela 8:00, 12:00, 20:00).
   - **Tryb Nocny:** Całkowite wstrzymanie aktywności między 01:00 a 05:59.
@@ -371,7 +371,7 @@ W dni robocze w dzień cykl co `mobile_interval` minut (domyślnie 15, minimum 1
 ### Bezpieczeństwo
 
 - Klucz urządzenia leży w `/data/hebe_device.json` z prawami 0600. **Kto ma ten plik, ma dostęp do dziennika** bez hasła. Nie udostępniaj go, tak jak `vul.pkl`.
-- Tokeny z `/api/ap`, klucz, imiona i adresy e-mail nie trafiają do logu. Log pokazuje tylko strukturę (liczby, miasto, kody błędów).
+- Tokeny z `/api/ap` i klucz urządzenia nie trafiają do logu na żadnym poziomie. Linie `[MOBILE]` pokazują strukturę (liczby, miasto, kody błędów), ale mogą zawierać imię i nazwisko ucznia (patrz *Debugowanie*). `trace` zapisuje też początek każdej odpowiedzi serwera, z danymi uczniów z API mobilnego.
 - Podpisane zapytania idą tylko po `https` do serwerów `*.vulcan.net.pl`, bez podążania za przekierowaniami.
 - **Wyłączenie:** wyłącz opcję i usuń `hebe_device.json`. Urządzenie zostaje jednak zarejestrowane na koncie. Według [dampud/vulcan](https://github.com/dampud/vulcan) unieważnia je zmiana hasła w eduVULCAN. W starym UONET+ zarejestrowane urządzenia widać na stronie „Dostęp mobilny”; czy eduVULCAN ma taką listę, jeszcze nie wiemy.
 

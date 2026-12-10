@@ -10,7 +10,7 @@
         "exposeAsEntityConfig": "",
         "entities": {
             "entity": [
-                "sensor.vultron_freq_**"
+                "sensor.vultron_freq_***"
             ],
             "substring": [],
             "regex": []
