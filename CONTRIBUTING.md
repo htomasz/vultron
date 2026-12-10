@@ -37,6 +37,7 @@ Vultron dotyka danych Twoich dzieci i Twojego konta. Zanim cokolwiek wkleisz pub
 
 1. Zrób forka i gałąź, np. `fix/plan-lekcji` albo `feat/nowa-karta`.
 2. Zmieniaj tylko to, czego dotyczy poprawka. Mniejszy PR to szybszy review.
+   Nowa funkcja przychodzi z testami, a poprawka błędu z testem, który go odtwarza (bez poprawki nie przechodzi).
 3. Uruchom testy (te same co w CI). Testy Pythona potrzebują testowego `/data/options.json` (tak jak w CI). Bez niego testy z
    `test_vultron_core.py` są **pomijane**, a nie oznaczane jako błąd. Nie nadpisuj prawdziwej konfiguracji.
 
