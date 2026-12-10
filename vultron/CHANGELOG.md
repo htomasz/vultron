@@ -1,4 +1,8 @@
 # 🧩 Changelog
+## **8.1.12 - Sydharb** — 2026-12-10
+- **Naprawa frekwencji: poprawiona nieobecność znika z encji** — wpis frekwencji poprawiony przez nauczyciela (np. omyłkowa nieobecność zmieniona na obecność) albo usunięty z dziennika zostawał w bazie Vultrona i przez 14 dni był liczony w `sensor.vultron_freq_*` (także po restarcie). Teraz okno 14 dni jest w każdym cyklu odbudowywane z odpowiedzi dziennika; pierwszy dzień okna i starsze wpisy zostają bez zmian. Przy błędzie odpowiedzi nic nie jest kasowane. Tryb `mobile_api` robił tak już wcześniej. Zły JSON frekwencji daje teraz ostrzeżenie w logu zamiast błędu całej sekcji.
+- **Testy:** wpis zniknął z API → encja bez nieobecności, starsze wpisy zostają; błąd HTTP i zły JSON → baza bez zmian.
+
 ## **8.1.11 - Sydharb** — 2026-12-03
 - **Bezpieczeństwo: klucz sesji dziennika poza logiem** — przy `log_level: trace` parametry zapytań i odpowiedzi (np. `/api/Context`) trafiały do logu i `/data/vultron.log` razem z kluczami sesji uczniów (`key`). Teraz w ich miejscu jest `***`; reszta logu `trace` bez zmian. Ostrzeżenie o dwóch uczniach o tym samym imieniu i nazwisku (poziom `warning`) też nie wypisuje już klucza.
 - **Dokumentacja:** `debug` też zawiera dane osobowe (imiona, tytuły wydarzeń z kalendarza HA) - przejrzyj log przed wklejeniem (README, zakładka Dokumentacja, opis opcji). `DOCKER.md`: HA poza siecią domową tylko przez `https://` / `wss://`, bo token idzie w każdym żądaniu.

@@ -2093,6 +2093,55 @@ def test_frequency_stats_periods_other_shapes(v, published, okresy, expected):
     assert (rows[0]["s1"], rows[0]["s2"]) == expected
 
 
+# Nauczyciel poprawił nieobecność na obecność: lekcji nie ma już w /api/Frekwencja,
+# a stary wpis w bazie wisiał w encji przez 14 dni (też po restarcie).
+def _freq_run(v, frekwencja_res):
+    def handler(request):
+        if request.url.path.endswith("/api/Frekwencja"):
+            return frekwencja_res
+        if request.url.path.endswith("/api/FrekwencjaStatystyki"):
+            return httpx.Response(200, json={"statystyki": []})
+        return httpx.Response(200, json=[])
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            await v._fetch_frequency(client, _NoCalendar(), "https://uczen.eduvulcan.pl/warszawa", STUDENT)
+    asyncio.run(run())
+
+
+def _freq_seed(db):
+    d = lambda n: (datetime.now() + timedelta(n)).strftime("%Y-%m-%d")   # noqa: E731
+    db.executemany("INSERT INTO frequency VALUES (?,?,?,?,?)", [
+        (f"jan_{d(-1)}T00:00:00_{d(-1)}T08:00:00", "jan", d(-1), "08:00", 2),   # omyłkowa nieobecność
+        (f"jan_{d(-30)}T00:00:00_{d(-30)}T08:00:00", "jan", d(-30), "08:00", 2),  # poza oknem 14 dni
+    ])
+    db.commit()
+    return d
+
+
+def test_frequency_entry_removed_from_api_is_removed(v, db, published):
+    d = _freq_seed(db)
+    _freq_run(v, httpx.Response(200, json=[]))
+    state, attrs = published["sensor.vultron_freq_jan"]
+    assert (state, attrs["wpisy"]) == (0, [])
+    # Starsze wpisy (poza oknem zapytania) zostają.
+    assert db.execute("SELECT data FROM frequency").fetchall() == [(d(-30),)]
+
+
+def test_frequency_api_error_keeps_entries(v, db, published):
+    d = _freq_seed(db)
+    _freq_run(v, httpx.Response(500))
+    assert "sensor.vultron_freq_jan" not in published
+    assert db.execute("SELECT data FROM frequency ORDER BY data").fetchall() == [(d(-30),), (d(-1),)]
+
+
+def test_frequency_bad_json_keeps_entries(v, db, published):
+    d = _freq_seed(db)
+    _freq_run(v, httpx.Response(200, content=b"<html>przerwa techniczna</html>"))
+    assert "sensor.vultron_freq_jan" not in published
+    assert db.execute("SELECT data FROM frequency ORDER BY data").fetchall() == [(d(-30),), (d(-1),)]
+
+
 CARDS = ["vultron-card.js", "vultron-uwagi-card.js", "vultron-grades-card.js"]
 
 
