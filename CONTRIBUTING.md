@@ -65,7 +65,9 @@ Wersje i wydania robi opiekun, więc w PR nie zmieniaj numeru wersji.
    Dodatek HA nie korzysta z tego obrazu - buduje się lokalnie z `vultron/Dockerfile`.
 3. Poczekaj, aż **Build image** na `main` skończy się na zielono (z testem startu na amd64 i arm64).
    Dopiero wtedy tag `X.Y.Z` na `main` i `git push origin X.Y.Z`. Tag wypchnięty od razu nie psuje wydania,
-   ale obraz z wydania może wtedy ominąć test startu. **Release** publikuje zip z podpisem i ustawia
+   ale obraz z wydania może wtedy ominąć test startu. **Release** czeka na CI z pushu na `main`
+   dla commita z taga (bez Build image) i przerywa wydanie, jeśli coś jest czerwone, anulowane albo
+   tag nie wskazuje ostatniego commita pushu. Potem publikuje zip z podpisem i ustawia
    obraz `:latest` (gotowy z kroku 2 albo zbudowany na miejscu).
 
 ## Gdzie co leży

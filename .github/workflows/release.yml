@@ -41,8 +41,50 @@ jobs:
       - name: Card tests
         run: node --test tests/*.cjs
 
+  # CI z pushu na main (skany, lintery, testy) dla commita z taga: czekamy,
+  # aż skończy, i przerywamy wydanie przy czerwonym. Bez build-image.yml -
+  # obraz obsługuje release-docker.
+  scans:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+    steps:
+      - name: Czekaj na zielone CI z main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # Commit z taga (także dla taga z adnotacją).
+          SHA=$(gh api "repos/$REPO/commits/$GITHUB_REF" --jq .sha)
+          # Przebiegi z pushu na main mogą się jeszcze rejestrować.
+          sleep 60
+          while :; do
+            RUNS=$(gh api "repos/$REPO/actions/runs?head_sha=$SHA&event=push&branch=main&per_page=100" \
+              --jq '[.workflow_runs[] | select(.path | startswith(".github/workflows/build-image.yml") | not)
+                     | {name, status, conclusion, url: .html_url}]')
+            TOTAL=$(jq length <<<"$RUNS")
+            if [ "$TOTAL" -eq 0 ]; then
+              echo "::error::Brak CI z pushu na main dla $SHA (tag nie na ostatnim commicie pushu?). Release przerwany."
+              exit 1
+            fi
+            PENDING=$(jq '[.[] | select(.status != "completed")] | length' <<<"$RUNS")
+            [ "$PENDING" -eq 0 ] && break
+            echo "Czekam na $PENDING z $TOTAL przebiegów CI..."
+            sleep 30
+          done
+          BAD=$(jq -r '.[] | select(.conclusion | IN("success", "skipped", "neutral") | not)
+                       | "\(.name): \(.conclusion) \(.url)"' <<<"$RUNS")
+          if [ -n "$BAD" ]; then
+            while IFS= read -r line; do echo "::error::$line"; done <<<"$BAD"
+            echo "::error::Czerwone CI na main. Release przerwany."
+            exit 1
+          fi
+          jq -r '.[] | "OK  \(.name)"' <<<"$RUNS"
+
   verify:
-    needs: tests
+    needs: [tests, scans]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
