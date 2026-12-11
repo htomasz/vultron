@@ -1,4 +1,7 @@
 # 🧩 Changelog
+## **8.1.13 - Sydharb** — 2026-12-11
+- **Manifest: koniec ostrzeżenia Supervisora o `map: config`** — przestarzałe `config:rw` zastąpione przez `homeassistant_config` z `path: /config`, więc katalog konfiguracji HA jest nadal pod `/config`, a karty i zrzut błędu logowania trafiają tam, gdzie wcześniej (`/config/www/vultron`). Uprawnienia bez zmian. Docker bez zmian.
+
 ## **8.1.12 - Sydharb** — 2026-12-10
 - **Naprawa frekwencji: poprawiona nieobecność znika z encji** — wpis frekwencji poprawiony przez nauczyciela (np. omyłkowa nieobecność zmieniona na obecność) albo usunięty z dziennika zostawał w bazie Vultrona i przez 14 dni był liczony w `sensor.vultron_freq_*` (także po restarcie). Teraz okno 14 dni jest w każdym cyklu odbudowywane z odpowiedzi dziennika; pierwszy dzień okna i starsze wpisy zostają bez zmian. Przy błędzie odpowiedzi nic nie jest kasowane. Tryb `mobile_api` robił tak już wcześniej. Zły JSON frekwencji daje teraz ostrzeżenie w logu zamiast błędu całej sekcji.
 - **Testy:** wpis zniknął z API → encja bez nieobecności, starsze wpisy zostają; błąd HTTP i zły JSON → baza bez zmian.

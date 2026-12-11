@@ -1,7 +1,7 @@
 name: "Vultron"
 description: "TotalnieNIEzaawansowana integracja z EduVulcan.pl (Sydharb)"
 url: "https://github.com/htomasz/vultron"
-version: "8.1.12"
+version: "8.1.13"
 slug: "vultron"
 panel_icon: "mdi:school"
 homeassistant: ">=2024.12.0"
@@ -10,7 +10,9 @@ arch:
   - amd64
 homeassistant_api: true
 map:
-  - config:rw
+  - type: homeassistant_config
+    read_only: false
+    path: /config
 options:
   provider: eduvulcan
   student_name: ""
