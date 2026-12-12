@@ -1,4 +1,7 @@
 # 🧩 Changelog
+## **8.1.14 - Sydharb** — 2026-12-12
+- **Manifest: minimalna wersja HA znów działa** — `homeassistant: ">=2024.12.0"` nie był poprawną wersją, więc Supervisor pomijał sprawdzenie i dodatek dawał się zainstalować na starszym HA. Teraz `"2024.12.0"`.
+
 ## **8.1.13 - Sydharb** — 2026-12-11
 - **Manifest: koniec ostrzeżenia Supervisora o `map: config`** — przestarzałe `config:rw` zastąpione przez `homeassistant_config` z `path: /config`, więc katalog konfiguracji HA jest nadal pod `/config`, a karty i zrzut błędu logowania trafiają tam, gdzie wcześniej (`/config/www/vultron`). Uprawnienia bez zmian. Docker bez zmian.
 
