@@ -1,5 +1,5 @@
 # 🧩 Changelog
-## **8.1.14 - Sydharb** — 2026-12-12
+## **8.2.0 - Smoot** — 2026-12-12
 - **Manifest: minimalna wersja HA znów działa** — `homeassistant: ">=2024.12.0"` nie był poprawną wersją, więc Supervisor pomijał sprawdzenie i dodatek dawał się zainstalować na starszym HA. Teraz `"2024.12.0"`.
 
 ## **8.1.13 - Sydharb** — 2026-12-11
