@@ -4,10 +4,10 @@ FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0
 
 LABEL \
     io.hass.name="Vultron" \
-    io.hass.description="TotalnieNIEzaawansowana integracja z EduVulcan.pl (Sydharb)" \
+    io.hass.description="TotalnieNIEzaawansowana integracja z EduVulcan.pl (Smoot)" \
     io.hass.arch="amd64|aarch64" \
     io.hass.type="addon" \
-    io.hass.version="8.1.13" \
+    io.hass.version="8.2.0" \
     maintainer="htomasz"
 
 ENV PYTHONUNBUFFERED=1
