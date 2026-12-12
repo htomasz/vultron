@@ -1,5 +1,6 @@
 # 🧩 Changelog
 ## **9.0.0 - Beard-second** — 2026-12-04
+- **Zależności (jak na `main`):** `selenium` 4.54.0, `httpx` 0.29.0, `cryptography` 51.0.0, przypięte hashami.
 - **Naprawa frekwencji: poprawiona nieobecność znika z encji** (z 8.1.12) — wpis poprawiony przez nauczyciela (np. omyłkowa nieobecność zmieniona na obecność) albo usunięty z dziennika zostawał w bazie i przez 14 dni był liczony w `sensor.vultron_freq_*` (także po restarcie). Teraz okno 14 dni jest w każdym cyklu odbudowywane z odpowiedzi dziennika; pierwszy dzień okna i starsze wpisy zostają. Przy błędzie lub złej odpowiedzi nic nie jest kasowane. Tryb `mobile_api` robił tak już wcześniej.
 - **Manifest: koniec ostrzeżenia Supervisora o `map: config`** — przestarzałe `config:rw` zastąpione przez `homeassistant_config` z `path: /config`, więc katalog konfiguracji HA jest nadal pod `/config`: karty trafiają do `/config/www/vultron`, a zrzut błędu logowania do `/config/vultron`, jak wcześniej. Uprawnienia bez zmian. Docker bez zmian.
 - **Manifest: minimalna wersja HA znów działa** — `homeassistant: ">=2024.12.0"` nie był poprawną wersją, więc Supervisor pomijał sprawdzenie i dodatek dawał się zainstalować na starszym HA. Teraz `"2024.12.0"`.
