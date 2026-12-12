@@ -37,6 +37,7 @@ Vultron dotyka danych Twoich dzieci i Twojego konta. Zanim cokolwiek wkleisz pub
 
 1. Zrób forka i gałąź, np. `fix/plan-lekcji` albo `feat/nowa-karta`.
 2. Zmieniaj tylko to, czego dotyczy poprawka. Mniejszy PR to szybszy review.
+   Nowa funkcja przychodzi z testami, a poprawka błędu z testem, który go odtwarza (bez poprawki nie przechodzi).
 3. Uruchom testy (te same co w CI). Testy Pythona potrzebują testowego `/data/options.json` (tak jak w CI). Bez niego testy z
    `test_vultron_core.py` są **pomijane**, a nie oznaczane jako błąd. Nie nadpisuj prawdziwej konfiguracji.
 
@@ -65,7 +66,9 @@ Wersje i wydania robi opiekun, więc w PR nie zmieniaj numeru wersji.
    Dodatek HA nie korzysta z tego obrazu - buduje się lokalnie z `vultron/Dockerfile`.
 3. Poczekaj, aż **Build image** na `main` skończy się na zielono (z testem startu na amd64 i arm64).
    Dopiero wtedy tag `X.Y.Z` na `main` i `git push origin X.Y.Z`. Tag wypchnięty od razu nie psuje wydania,
-   ale obraz z wydania może wtedy ominąć test startu. **Release** publikuje zip z podpisem i ustawia
+   ale obraz z wydania może wtedy ominąć test startu. **Release** czeka na CI z pushu na `main`
+   dla commita z taga (bez Build image) i przerywa wydanie, jeśli coś jest czerwone, anulowane albo
+   tag nie wskazuje ostatniego commita pushu. Potem publikuje zip z podpisem i ustawia
    obraz `:latest` (gotowy z kroku 2 albo zbudowany na miejscu).
 
 ## Gdzie co leży

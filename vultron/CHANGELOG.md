@@ -1,9 +1,5 @@
 # 🧩 Changelog
 ## **9.0.0 - Beard-second** — 2026-12-04
-- **Zależności (jak na `main`):** `selenium` 4.54.0, `httpx` 0.29.0, `cryptography` 51.0.0, przypięte hashami.
-- **Naprawa frekwencji: poprawiona nieobecność znika z encji** (z 8.1.12) — wpis poprawiony przez nauczyciela (np. omyłkowa nieobecność zmieniona na obecność) albo usunięty z dziennika zostawał w bazie i przez 14 dni był liczony w `sensor.vultron_freq_*` (także po restarcie). Teraz okno 14 dni jest w każdym cyklu odbudowywane z odpowiedzi dziennika; pierwszy dzień okna i starsze wpisy zostają. Przy błędzie lub złej odpowiedzi nic nie jest kasowane. Tryb `mobile_api` robił tak już wcześniej.
-- **Manifest: koniec ostrzeżenia Supervisora o `map: config`** — przestarzałe `config:rw` zastąpione przez `homeassistant_config` z `path: /config`, więc katalog konfiguracji HA jest nadal pod `/config`: karty trafiają do `/config/www/vultron`, a zrzut błędu logowania do `/config/vultron`, jak wcześniej. Uprawnienia bez zmian. Docker bez zmian.
-- **Manifest: minimalna wersja HA znów działa** — `homeassistant: ">=2024.12.0"` nie był poprawną wersją, więc Supervisor pomijał sprawdzenie i dodatek dawał się zainstalować na starszym HA. Teraz `"2024.12.0"`.
 - **Przebudowa: `vultron.py` podzielony na moduły** — kod eduVULCAN przeniesiony do `edu_*.py` (pętla, logowanie, szkoła, przedszkole, wiadomości, API mobilne, funkcje wspólne); `vultron.py` to start dodatku, baza i wysyłka encji. Działanie bez zmian: testy „golden master” porównują bazę i encje przed i po każdym kroku. Ścieżka GPE Gdańsk nietknięta (osobny test pilnuje, żeby nie zmieniła się ani o bajt bez zgody).
 - **Odporność na nietypowe odpowiedzi eduVULCAN** — oceny, plan, terminarz, frekwencja, uwagi, zebrania i dane przedszkola: zły pojedynczy wpis jest pomijany, a zła cała odpowiedź pomija sekcję w tym cyklu i zostawia zapisane dane (wcześniej mogła przerwać sekcję albo ją wyczyścić). Nieudane pobranie godzin obecności przedszkola nie kasuje już zapisanych godzin wejścia i wyjścia. `/api/Context` bez listy uczniów daje czytelny błąd i ponowienie w następnym cyklu; zła odpowiedź okresów klasyfikacyjnych pomija tylko tego ucznia.
 - **Mniej zapytań do Vulcana** — najwyżej 5 równoczesnych zapytań na ucznia (wcześniej cykl wysyłał ok. 40 naraz). Szczegóły sprawdzianów i zadań są pobierane tylko dla nowych lub zmienionych wpisów; **zmiana samego opisu w dzienniku jest widoczna najpóźniej po 6 h** (restart dodatku pobiera wszystko od nowa).
@@ -13,6 +9,19 @@
 - **Drobne:** znacznik retencji bazy bez strefy czasowej czytany jako UTC.
 - **Testy i narzędzia:** golden master eduVULCAN i API mobilnego, zamrożenie ścieżki GPE, test startu i zatrzymania z atrapą HA (dodatek, Docker, GPE), test pętli cykli (odrzucone hasło, backoff), testy odporności na złe odpowiedzi API i kalendarza HA, `scripts/ci-local.sh` (wszystkie kontrole jak w CI).
 - Zawiera też wszystkie zmiany z 8.1.6–8.1.11 (niżej).
+
+## **8.2.1 - Ohnosecond** — 2026-12-12
+- **Nazwa kodowa** — 8.2.0 dostała omyłkowo nazwę Smoot, zajętą już przez 6.1. Od 8.2.1 nazwa to Ohnosecond. Kod bez zmian.
+
+## **8.2.0 - Smoot** — 2026-12-12
+- **Manifest: minimalna wersja HA znów działa** — `homeassistant: ">=2024.12.0"` nie był poprawną wersją, więc Supervisor pomijał sprawdzenie i dodatek dawał się zainstalować na starszym HA. Teraz `"2024.12.0"`.
+
+## **8.1.13 - Sydharb** — 2026-12-11
+- **Manifest: koniec ostrzeżenia Supervisora o `map: config`** — przestarzałe `config:rw` zastąpione przez `homeassistant_config` z `path: /config`, więc katalog konfiguracji HA jest nadal pod `/config`, a karty i zrzut błędu logowania trafiają tam, gdzie wcześniej (`/config/www/vultron`). Uprawnienia bez zmian. Docker bez zmian.
+
+## **8.1.12 - Sydharb** — 2026-12-10
+- **Naprawa frekwencji: poprawiona nieobecność znika z encji** — wpis frekwencji poprawiony przez nauczyciela (np. omyłkowa nieobecność zmieniona na obecność) albo usunięty z dziennika zostawał w bazie Vultrona i przez 14 dni był liczony w `sensor.vultron_freq_*` (także po restarcie). Teraz okno 14 dni jest w każdym cyklu odbudowywane z odpowiedzi dziennika; pierwszy dzień okna i starsze wpisy zostają bez zmian. Przy błędzie odpowiedzi nic nie jest kasowane. Tryb `mobile_api` robił tak już wcześniej. Zły JSON frekwencji daje teraz ostrzeżenie w logu zamiast błędu całej sekcji.
+- **Testy:** wpis zniknął z API → encja bez nieobecności, starsze wpisy zostają; błąd HTTP i zły JSON → baza bez zmian.
 
 ## **8.1.11 - Sydharb** — 2026-12-03
 - **Bezpieczeństwo: klucz sesji dziennika poza logiem** — przy `log_level: trace` parametry zapytań i odpowiedzi (np. `/api/Context`) trafiały do logu i `/data/vultron.log` razem z kluczami sesji uczniów (`key`). Teraz w ich miejscu jest `***`; reszta logu `trace` bez zmian. Ostrzeżenie o dwóch uczniach o tym samym imieniu i nazwisku (poziom `warning`) też nie wypisuje już klucza.

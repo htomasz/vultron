@@ -23,9 +23,10 @@
 ![Cards XSS](https://img.shields.io/github/actions/workflow/status/htomasz/vultron/cards-tests.yml?branch=main&label=Cards%20XSS&style=flat-square&logo=javascript&logoColor=white)
 ![Add-on Linter](https://img.shields.io/github/actions/workflow/status/htomasz/vultron/addon-linter.yml?branch=main&label=Add-on%20Linter&style=flat-square&logo=home-assistant&logoColor=white)
 ![HA min](https://img.shields.io/badge/Home%20Assistant-%E2%89%A52024.12-41BDF5?style=flat-square&logo=home-assistant&logoColor=white)
-![Image Scan](https://img.shields.io/github/actions/workflow/status/htomasz/vultron/trivy-image.yml?label=Image%20Scan&style=flat-square&logo=aquasecurity&logoColor=white)
+![Image Scan](https://img.shields.io/github/actions/workflow/status/htomasz/vultron/trivy-image.yml?branch=main&label=Image%20Scan&style=flat-square&logo=aquasecurity&logoColor=white)
 ![Workflow Security](https://img.shields.io/github/actions/workflow/status/htomasz/vultron/zizmor.yml?branch=main&label=zizmor&style=flat-square&logo=githubactions&logoColor=white)
 [![Signed Releases](https://img.shields.io/badge/Releases-signed%20(Docker%20%2B%20zip)-2ea44f?style=flat-square&logo=sigstore&logoColor=white)](https://github.com/htomasz/vultron/attestations)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17990/badge)](https://www.bestpractices.dev/projects/17990)
 ![Vultron](https://img.shields.io/badge/Vultron-Twój%20asystent%20w%20byciu%20zajebistym%20rodzicem-black?style=flat-square&logo=data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAgCAYAAAAIXrg4AAAEN0lEQVR4nKWWz29UVRTHP+e+N79pKYWWWARrTER+GIOhIRqDC00gcYPu+S9cdMG2/gf4B5iwdCWJhkSCG0iTVim4qIgGSqmd0um8znTmzZv77j0uplMJnbZTPMl7m3ff93POufd+7xVADx06xIULF6jX60xPT6Oq7De896gqExMTjI6OMjMzQ7lcJgSYmpri3LlzzM7OMjMzg7UWY8y+QCKCqnLlyhUuXrzI4uIiV69eBUBv3rypZ86cUUAzmYwGQbDvR0RURBTQkZERvXXrluZyOQ0B2u02xWIREdkz05er6jVeRCiVSlhrATot6pbXT0v2SqKr0x1n9lTcRaifeG1AP+2EzRa9GqqKAPqShrCDoG69+gQoiIRoGHQknafTjbR3ImJAMuDaPUHbAUYICkXyg3nyA4N4l9KIarTrTTSJEQyqYMQg2ZBsKUdusEh9uYKLk90AnRZ4EY68d5LxL7/GhHmMKJXZH1n4+Xti68DZTta5LEMnRjn68Vfk33ifR999Q/3Zo10Amy02YRaxbXz+KL40ToBy+NIpkrUlnt+9g214VIRMBoZPfULxxBdo7iCaGdgmDi+vos1lJ9bRLJdpz/+ESWNsrYxrCKWzn5MfzCL5HGEhz8i771AYmyBeekK68hhsaw/AZnjfJq43iebvotEy3hrsRkThrfMcOf0BuWKB4vAAw6fPE+THEAPetlC3fRH0BACkrZjakz+xq79iDgwh2SzBgTHyJz8C4wlyWcLMOLYZIwGEpSFMJugfgHe0NtrEC/cwJLi2YtfqZIY/ZPDoYYaOj+PcAL65ho0TXPoCddWeUtuWqYhgvCfZaFCdf0jx7Wl8/izObWDyxzj+6SWIlaYtILQQn9Iqz9GKVvuvQFVRm1B7tkTzr1/AeFRCUp8jM/YZNhnGJQ3S1BGGntbyPGnsetrHNkDXxEQVm1gai78TugomOIjYFtHqIFEE6cYLSFLUPmd9aQG0t5lsA4hIp00ImqasLz2n/ewOEtfRehWRkMzBY3jnEVo0Vh/SfFEB0Z6OtLObCpCmNFdr1B/fw2gNDQ8QEhIOvol1EGRrNCuLpHG6o9/tCNBNiE89teWnpOv3kVRx6xVEQ7KlUZxboLG6gVq/tVH7rwBABPGW+nKV1fs/YOKnSFAgCEsUDodU/njAxtIKYpOdzLz3efBqLT5JWF/4Gwm/JTd8Cucs8T9zRE9WIEkQBa/Q6wzqAyB49bSiiJUH9zHhb6CQWoO3KUYcGEH8a1cARoF2imtbnARdLAHQOfuEnWa5L8Cm4uax+V+q2v2wW3J9A14zDHR2bxAEBEFvR9yXoDEEQbDlCAYgDEPW1tZwzv1vgPeeSqWylawBqFarXL9+nampqa1bXr/3nm50/5ucnOTGjRskSYL3vjPJ165d4/Lly1QqlS3x/V7hu+Pn5uaIoojbt29jreVfhncm/xWrpsAAAAAASUVORK5CYII=)
 
 <p align="center">
@@ -127,7 +128,7 @@ Sprawdź ręcznie logowanie w oryginalnym dzienniku przez W W W.
 - 📱 **API mobilne (opcjonalnie, płatna wersja eduVULCAN):** dane eduVULCAN bez przeglądarki, co 15 minut (do ustawienia), przez te same encje i karty. Szczegóły: [📱 API mobilne](#-api-mobilne-opcja-mobile_api).
 - 🛠️ **Zero-Click UI:** Dodatek automatycznie rejestruje wymagane karty JavaScript w zasobach Lovelace (Resources) przy każdym starcie.
 - 🕵️ **System Anty-Detekcyjny:**
-  - Harmonogram poniżej dotyczy eduVULCAN. GPE Gdańsk pobiera co 40-60 min także w weekendy, z przerwą nocną 01:00-06:00 codziennie.
+  - Harmonogram poniżej dotyczy eduVULCAN. GPE Gdańsk pobiera co 40-60 min także w weekendy, z przerwą nocną 01:00-05:59 codziennie.
   - Zapytania do serwerów Vulcan wysyłane są w losowych odstępach (40-60 min) w dni robocze. Z API mobilnym: co `mobile_interval` minut (domyślnie 15, minimum 10) ±2 minuty.
   - **Weekendy:** pobieranie tylko o stałych porach (sobota 8:00, 16:00, 23:00; niedziela 8:00, 12:00, 20:00).
   - **Tryb Nocny:** Całkowite wstrzymanie aktywności między 01:00 a 05:59.
@@ -377,7 +378,7 @@ W dni robocze w dzień cykl co `mobile_interval` minut (domyślnie 15, minimum 1
 ### Bezpieczeństwo
 
 - Klucz urządzenia leży w `/data/hebe_device.json` z prawami 0600. **Kto ma ten plik, ma dostęp do dziennika** bez hasła. Nie udostępniaj go, tak jak `vul.pkl`.
-- Tokeny z `/api/ap`, klucz, imiona i adresy e-mail nie trafiają do logu. Log pokazuje tylko strukturę (liczby, miasto, kody błędów).
+- Tokeny z `/api/ap` i klucz urządzenia nie trafiają do logu na żadnym poziomie. Linie `[MOBILE]` pokazują strukturę (liczby, miasto, kody błędów), ale mogą zawierać imię i nazwisko ucznia (patrz *Debugowanie*). `trace` zapisuje też początek każdej odpowiedzi serwera, z danymi uczniów z API mobilnego.
 - Podpisane zapytania idą tylko po `https` do serwerów `*.vulcan.net.pl`, bez podążania za przekierowaniami.
 - **Wyłączenie:** wyłącz opcję i usuń `hebe_device.json`. Urządzenie zostaje jednak zarejestrowane na koncie. Według [dampud/vulcan](https://github.com/dampud/vulcan) unieważnia je zmiana hasła w eduVULCAN. W starym UONET+ zarejestrowane urządzenia widać na stronie „Dostęp mobilny”; czy eduVULCAN ma taką listę, jeszcze nie wiemy.
 

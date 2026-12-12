@@ -2,7 +2,7 @@ alias: "Vultron: Nowa Wiadomość"
 description: ""
 triggers:
   - entity_id:
-      - sensor.vultron_wiadomosci_**
+      - sensor.vultron_wiadomosci_***
     attribute: wiadomosci
     trigger: state
 actions:

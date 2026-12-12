@@ -47,7 +47,7 @@ explicitly instead of assigning one student's messages to another.
 
 ## Synchronization and diagnostics
 
-The first synchronization runs immediately except during the 01:00–06:00
+The first synchronization runs immediately except during the 01:00–05:59
 night pause. Later runs wait 40–60 minutes between collections, including
 weekends. Test mode bypasses the night pause. A failed login or expired API
 session stops this provider: immediately in the HA add-on, and in a standalone

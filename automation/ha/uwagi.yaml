@@ -2,7 +2,7 @@ alias: "Vultron: Nowa Uwaga"
 description: ""
 triggers:
   - entity_id:
-      - sensor.vultron_uwagi_**
+      - sensor.vultron_uwagi_***
     attribute: uwagi
     trigger: state
 actions:

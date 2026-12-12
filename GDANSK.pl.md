@@ -54,7 +54,7 @@ zamiast przypisać wiadomości jednego ucznia drugiemu.
 ## Synchronizacja i diagnostyka
 
 Pierwsza synchronizacja uruchamia się od razu, z wyjątkiem nocnej przerwy
-01:00-06:00. Kolejne uruchomienia czekają 40-60 minut między pobraniami, także
+01:00-05:59. Kolejne uruchomienia czekają 40-60 minut między pobraniami, także
 w weekendy. Tryb testowy omija nocną przerwę. Nieudane logowanie lub wygaśnięcie
 sesji API zatrzymuje tego dostawcę: w dodatku HA od razu, a w samodzielnym
 kontenerze Docker po drugim takim błędzie z rzędu (pierwszy daje ponowną próbę
