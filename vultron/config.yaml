@@ -1,16 +1,18 @@
 name: "Vultron"
 description: "TotalnieNIEzaawansowana integracja z EduVulcan.pl (Beard-second)"
 url: "https://github.com/htomasz/vultron"
-version: "9.0.0.28"
+version: "9.0.0.29"
 slug: "vultron"
 panel_icon: "mdi:school"
-homeassistant: ">=2024.12.0"
+homeassistant: "2024.12.0"
 arch:
   - aarch64
   - amd64
 homeassistant_api: true
 map:
-  - config:rw
+  - type: homeassistant_config
+    read_only: false
+    path: /config
 options:
   provider: eduvulcan
   student_name: ""
