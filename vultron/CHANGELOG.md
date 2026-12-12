@@ -1,4 +1,7 @@
 # 🧩 Changelog
+## **8.2.1 - Ohnosecond** — 2026-12-12
+- **Nazwa kodowa** — 8.2.0 dostała omyłkowo nazwę Smoot, zajętą już przez 6.1. Od 8.2.1 nazwa to Ohnosecond. Kod bez zmian.
+
 ## **8.2.0 - Smoot** — 2026-12-12
 - **Manifest: minimalna wersja HA znów działa** — `homeassistant: ">=2024.12.0"` nie był poprawną wersją, więc Supervisor pomijał sprawdzenie i dodatek dawał się zainstalować na starszym HA. Teraz `"2024.12.0"`.
 
