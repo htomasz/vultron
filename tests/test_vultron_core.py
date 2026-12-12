@@ -2000,6 +2000,55 @@ def test_frequency_bad_subjects_json_logs_warning(v, published, caplog):
     assert any("przedmiotów" in r.getMessage() and r.levelno == logging.WARNING for r in caplog.records)
 
 
+# Nauczyciel poprawił nieobecność na obecność: lekcji nie ma już w /api/Frekwencja,
+# a stary wpis w bazie wisiał w encji przez 14 dni (też po restarcie). Z main 8.1.12.
+def _freq_run(frekwencja_res):
+    def handler(request):
+        if request.url.path.endswith("/api/Frekwencja"):
+            return frekwencja_res
+        if request.url.path.endswith("/api/FrekwencjaStatystyki"):
+            return httpx.Response(200, json={"statystyki": []})
+        return httpx.Response(200, json=[])
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            await edu_school._fetch_frequency(client, _NoCalendar(), "https://uczen.eduvulcan.pl/warszawa", STUDENT)
+    asyncio.run(run())
+
+
+def _freq_seed(db):
+    def d(n):
+        return (datetime.now() + timedelta(n)).strftime("%Y-%m-%d")
+    db.executemany("INSERT INTO frequency VALUES (?,?,?,?,?)", [
+        (f"jan_{d(-1)}T00:00:00_{d(-1)}T08:00:00", "jan", d(-1), "08:00", 2),    # omyłkowa nieobecność
+        (f"jan_{d(-30)}T00:00:00_{d(-30)}T08:00:00", "jan", d(-30), "08:00", 2),  # poza oknem 14 dni
+    ])
+    db.commit()
+    return d
+
+
+def test_frequency_entry_removed_from_api_is_removed(v, db, published):
+    d = _freq_seed(db)
+    _freq_run(httpx.Response(200, json=[]))
+    state, attrs = published["sensor.vultron_freq_jan"]
+    assert (state, attrs["wpisy"]) == (0, [])
+    # Starsze wpisy (poza oknem zapytania) zostają.
+    assert db.execute("SELECT data FROM frequency").fetchall() == [(d(-30),)]
+
+
+@pytest.mark.parametrize("res", [
+    httpx.Response(500),
+    httpx.Response(200, content=b"<html>przerwa techniczna</html>"),
+    httpx.Response(200, json=None),
+    httpx.Response(200, json={"cos": "innego"}),
+    httpx.Response(200, json=["zly", 1]),
+], ids=["http500", "zly-json", "null", "obiekt-bez-oddzialow", "lista-bez-obiektow"])
+def test_frequency_bad_response_keeps_entries(v, db, published, res):
+    d = _freq_seed(db)
+    _freq_run(res)
+    assert db.execute("SELECT data FROM frequency ORDER BY data").fetchall() == [(d(-30),), (d(-1),)]
+
+
 def test_przedszkole_message_bad_body_json_logs_warning(v, db, monkeypatch, caplog):
     def handler(request):
         if request.url.path.endswith("/api/WiadomoscSzczegoly"):

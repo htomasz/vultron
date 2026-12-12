@@ -782,7 +782,13 @@ async def _fetch_frequency(client: httpx.AsyncClient, ha: httpx.AsyncClient,
             recs = _json(res_f, "frekwencja", name)
             if isinstance(recs, dict):
                 recs = recs.get("oddzialy")
-            # Zła odpowiedź = brak nowych wpisów; zapisane zostają (nic nie kasujemy).
+            since = (now - timedelta(14)).strftime("%Y-%m-%d")
+            # Poprawna lista: okno odbudowujemy z odpowiedzi, bo wpis poprawiony
+            # albo usunięty przez nauczyciela nie może zostać w bazie. Pierwszy
+            # dzień okna zostaje (dataOd w UTC - API mogło go nie zwrócić).
+            # Zła odpowiedź = brak nowych wpisów; zapisane zostają.
+            if isinstance(recs, list) and all(isinstance(x, dict) for x in recs):
+                cur.execute("DELETE FROM frequency WHERE student_slug=? AND data>?", (slug, since))
             recs = _dicts(recs, "frekwencja", name)
             freq_to_insert: list[tuple] = []
             for fi in recs:
@@ -808,7 +814,6 @@ async def _fetch_frequency(client: httpx.AsyncClient, ha: httpx.AsyncClient,
                     freq_to_insert,
                 )
             conn.commit()
-            since = (now - timedelta(14)).strftime("%Y-%m-%d")
             cur.execute("SELECT data,godzina,kategoria FROM frequency "
                         "WHERE student_slug=? AND data>=? ORDER BY data DESC", (slug, since))
             freq_wpisy = [{"d": r[0], "t": r[1], "k": int(r[2])} for r in cur.fetchall()]
