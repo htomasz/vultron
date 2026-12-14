@@ -10,6 +10,9 @@
 - **Testy i narzędzia:** golden master eduVULCAN i API mobilnego, zamrożenie ścieżki GPE, test startu i zatrzymania z atrapą HA (dodatek, Docker, GPE), test pętli cykli (odrzucone hasło, backoff), testy odporności na złe odpowiedzi API i kalendarza HA, `scripts/ci-local.sh` (wszystkie kontrole jak w CI).
 - Zawiera też wszystkie zmiany z 8.1.6–8.1.11 (niżej).
 
+## **8.2.4 - Ohnosecond** — RRRR-MM-DD
+- **GPE: powiadomienia o nowych ocenach przy liście w częściach** — od 8.2.2 duża lista ocen jest dzielona na części, a sensor okresu ma pusty `lista_przedmiotow`, więc automatyzacje ocen milczały. Sensor okresu ma teraz `nowe_oceny` (oceny od poprzedniego cyklu), a blueprint, automatyzacja HA i przepływ Node-RED z `automation/` z niego korzystają. **Zaimportuj blueprint ponownie** (HA nie aktualizuje blueprintów sam) albo podmień automatyzację/przepływ.
+- **Automatyzacje ocen: bez lawiny powiadomień po zmniejszeniu listy** — gdy lista GPE wracała z części do jednej encji, wszystkie oceny były zgłaszane jako nowe. Teraz pełna lista staje się nową bazą.
 ## **8.2.3 - Ohnosecond** — 2026-12-14
 - **Gotowy obraz zamiast budowania u Ciebie** — dodatek pobiera podpisany obraz `ghcr.io/htomasz/vultron` (amd64 i aarch64), ten sam co samodzielny kontener. Kopia zapasowa HA nie zawiera już obrazu z Chromium (ok. 400 MB mniej na każdej kopii, zmierzone na Raspberry Pi), a instalacja i aktualizacja na Raspberry Pi nie budują niczego. Stary, lokalnie zbudowany obraz HA usuwa przy aktualizacji. Nic nie musisz robić. (#121, zgłosił Tiktack)
     - To samo próbowało 7.1.9 i zostało wycofane: sklep HA widział nową wersję, zanim obraz był w GHCR. Wydanie najpierw publikuje obraz, a dopiero potem wersję.

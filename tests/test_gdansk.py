@@ -42,6 +42,52 @@ def test_large_grade_reading_matches_card_fixture_and_shrinks_to_inline():
     assert "page_entities" not in root.attrs
 
 
+def test_new_grades_counts_repeated_grades_like_automations():
+    old = [{"przedmiot": "Matematyka", "oceny": [{"w": "5", "d": "01.10", "i": "Kartkówka"}]}]
+    new = [{"przedmiot": "Fizyka", "oceny": [{"w": "4", "d": "02.10", "i": "Test"}]},
+           {"przedmiot": "Matematyka", "oceny": [{"w": "5", "d": "01.10", "i": "Kartkówka"},
+                                                {"w": "5", "d": "01.10", "i": "Kartkówka"}]}]
+    assert gdansk.new_grades(old, new) == [
+        {"przedmiot": "Fizyka", "w": "4", "d": "02.10", "i": "Test"},
+        {"przedmiot": "Matematyka", "w": "5", "d": "01.10", "i": "Kartkówka"},
+    ]
+    assert gdansk.new_grades(new, new) == []
+
+
+def test_split_grade_list_reports_new_grades_since_previous_cycle(monkeypatch):
+    # Automatyzacje nie widzą starej pełnej listy, gdy oceny są w częściach.
+    descriptions = ["ż" * 6500, "ź" * 1500]
+
+    def handler(request):
+        endpoint = request.url.path.split("/")[-2].removesuffix(".mvc")
+        if endpoint == "Oceny":
+            data = {"Oceny": [{"Przedmiot": "Przedmiot testowy", "OcenyCzastkowe": [
+                {"Wpis": "5", "NazwaKolumny": opis} for opis in descriptions]}]}
+        elif endpoint in ("UczenDziennik", "UczenCache"):
+            data = fixture(endpoint + ".json")
+        else:
+            return httpx.Response(503)
+        return httpx.Response(200, json={"success": True, "data": data})
+
+    monkeypatch.setattr(gdansk, "client_for", lambda _: httpx.Client(transport=httpx.MockTransport(handler)))
+    module = gdansk.Module("https://uonetplus-uczen.edu.gdansk.pl/gdansk/test/", {}, [])
+    history = {}
+
+    def root():
+        readings, _ = gdansk.snapshot([module], None, {}, today=date(2016, 10, 3), grade_history=history)
+        return {r.entity: r for r in readings}["sensor.vultron_oceny_jan_kowalski_p1"]
+
+    assert root().attrs["nowe_oceny"] == []          # pierwszy cykl: brak porównania, bez lawiny
+    descriptions.append("Nowa kartkówka")
+    added = root().attrs["nowe_oceny"]
+    assert [(x["przedmiot"], x["w"], x["i"]) for x in added] == [("Przedmiot testowy", "5", "Nowa kartkówka")]
+    assert added[0]["wykryto"]
+    assert root().attrs["nowe_oceny"] == []          # kolejny cykl bez zmian
+
+    descriptions[:] = ["Krótka"]                      # lista mieści się w jednej encji
+    assert "nowe_oceny" not in root().attrs
+
+
 def test_failed_login_does_not_expose_portal_text_and_cleans_up_browser(monkeypatch):
     from selenium.common.exceptions import TimeoutException
     from selenium.webdriver.common.by import By

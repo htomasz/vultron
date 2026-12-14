@@ -38,9 +38,15 @@ Sensor ocen, którego atrybuty przekroczyłyby limit HA, jest dzielony na częś
 `sensor.vultron_oceny_<uczeń>_p<N>_page_<M>`. Części mają `parent_entity`, a
 sensor okresu zachowuje stan i wymienia je w `page_entities`, z pustymi
 `lista_przedmiotow` i `oceny_opisowe`. Karta ocen i karta dzienna łączą części
-same. Automatyzacje czytające `lista_przedmiotow` bezpośrednio muszą odczytać też
-sensory z `page_entities`. Części, które zostały po zmniejszeniu listy, nie są
-już wymienione i są pomijane.
+same. Części, które zostały po zmniejszeniu listy, nie są już wymienione i są
+pomijane.
+
+Automatyzacje nie widzą wtedy starej pełnej listy, więc sensor okresu ma też
+`nowe_oceny`: oceny, które pojawiły się od poprzedniego cyklu (pola oceny +
+`przedmiot` i `wykryto`). Pierwszy cykl po starcie Vultrona ma pustą listę.
+Automatyzacje ocen z `automation/` (blueprint, HA, Node-RED) obsługują to same;
+własne automatyzacje czytające `lista_przedmiotow` powinny przy `page_entities`
+reagować na zmianę `nowe_oceny`.
 
 Karta wiadomości łączy `wiadomosci` z sensora głównego z sensorami wymienionymi
 w jego `page_entities`, dzięki czemu duże skrzynki mieszczą się w limicie

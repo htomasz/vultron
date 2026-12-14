@@ -1,7 +1,7 @@
 name: "Vultron"
 description: "TotalnieNIEzaawansowana integracja z EduVulcan.pl (Beard-second)"
 url: "https://github.com/htomasz/vultron"
-version: "9.0.0.34"
+version: "9.0.0.35"
 # Bez image: do wydania 9.0.0 - kopia SPLIT w /addons buduje się lokalnie,
 # a obrazu :9.0.0.x w GHCR nie ma. Przy 9.0.0: image jak na main (#121).
 slug: "vultron"

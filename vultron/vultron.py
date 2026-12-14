@@ -1324,6 +1324,7 @@ async def gdansk_main_loop() -> None:
         start_message_channel(message_channel.handle)
     failures = 0
     auth_errors = 0   # Docker: odrzucone logowania z rzędu (LOGIN_REJECTED_STOP_AFTER)
+    grade_history = {}   # oceny z poprzedniego cyklu (nowe_oceny przy liście w częściach)
     logger.info("Uruchamianie Vultron: GPE Gdańsk (odczyt UONET+)")
     async with httpx.AsyncClient(headers=HA_HEADERS, timeout=15) as ha:
         await restore_entities_from_cache(ha)
@@ -1345,7 +1346,8 @@ async def gdansk_main_loop() -> None:
                             return body_cache.backfill(client, module, slug, rows, today, body_errors, fetch_body)
 
                         readings, errors = snapshot(modules, messages, CONFIG, today=today,
-                                                   cached_bodies=cached_bodies if bodies_enabled else None)
+                                                   cached_bodies=cached_bodies if bodies_enabled else None,
+                                                   grade_history=grade_history)
                         return readings, errors + body_errors
                     readings, errors = await asyncio.wait_for(
                         _in_source("WWW", asyncio.to_thread(collect)), timeout=600)

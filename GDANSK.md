@@ -35,10 +35,15 @@ A grade sensor whose attributes would exceed HA's limit is split into parts:
 `sensor.vultron_oceny_<pupil>_p<N>_page_<M>`. The parts carry
 `parent_entity`, and the period sensor keeps its state and lists them in
 `page_entities`, with empty `lista_przedmiotow` and `oceny_opisowe`. The grades
-and daily cards merge the parts automatically. Automations reading
-`lista_przedmiotow` directly must also read the sensors listed in
-`page_entities`. Parts left over after a list shrinks are no longer listed and
-are ignored.
+and daily cards merge the parts automatically. Parts left over after a list
+shrinks are no longer listed and are ignored.
+
+Automations cannot see the old full list then, so the period sensor also has
+`nowe_oceny`: grades that appeared since the previous cycle (grade fields +
+`przedmiot` and `wykryto`). The first cycle after Vultron starts has an empty
+list. The grade automations in `automation/` (blueprint, HA, Node-RED) handle
+this; your own automations reading `lista_przedmiotow` should react to
+`nowe_oceny` changes when `page_entities` is present.
 
 The messages card combines the root sensor's `wiadomosci` with sensors listed
 in its `page_entities`, keeping large mailboxes below HA's attribute limit.
