@@ -392,6 +392,44 @@ def test_timetable_new_entry_without_details_still_listed(v, published):
 
 # ── GPE: odrzucone logowanie (Docker nie może logować się w kółko) ──
 
+def test_gpe_grade_publication_retries_failed_batch_without_repeating_accepted_writes(v, monkeypatch):
+    monkeypatch.syspath_prepend(str(SRC.parent))
+    from gdansk import GradePublication, Reading
+
+    entity = "sensor.test_gpe_grades"
+    page = entity + "_page_1"
+    subjects = [{"przedmiot": "Test", "oceny": [{"w": "5"}, {"w": "4"}]}]
+    publication = GradePublication([
+        Reading(page, 1, "Test page", {}),
+        Reading(entity, 2, "Test grades", {"nowe_oceny": [{"w": "5"}]}),
+        Reading(entity, 2, "Test grades", {"nowe_oceny": [{"w": "4"}]}),
+    ], subjects)
+    pending = {entity: publication}
+    history = {entity: ([], False)}
+    requests = []
+    cached = []
+    errors = []
+
+    def handler(request):
+        attrs = json.loads(request.content)["attributes"]
+        requests.append((request.url.path.rsplit("/", 1)[-1], attrs.get("nowe_oceny")))
+        return httpx.Response(503 if len(requests) == 3 else 200)
+
+    monkeypatch.setattr(v, "_sent_hashes", {})
+    monkeypatch.setattr(v, "_save_to_cache", lambda entity, state, attrs: cached.append(attrs.get("nowe_oceny")))
+
+    async def verify():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as ha:
+            await v.publish_gdansk_grades(ha, pending, history, errors, asyncio.Event())
+            assert publication.next_reading == 2 and history == {entity: ([], False)}
+            assert cached == [None, [{"w": "5"}]] and errors
+            await v.publish_gdansk_grades(ha, pending, history, [], asyncio.Event())
+
+    asyncio.run(verify())
+    assert requests == [(page, None), (entity, [{"w": "5"}]), (entity, [{"w": "4"}]), (entity, [{"w": "4"}])]
+    assert history == {entity: (subjects, False)} and pending == {}
+
+
 def _run_gpe_loop(v, monkeypatch, published, *, is_addon, outcomes, expect_calls):
     """Uruchamia gdansk_main_loop z podmienionym logowaniem GPE. outcomes:
     kolejne wyniki authenticate() ("auth" = AuthenticationError, "ok" = sukces).
@@ -431,7 +469,7 @@ def _run_gpe_loop(v, monkeypatch, published, *, is_addon, outcomes, expect_calls
         return None
 
     monkeypatch.setattr(gdansk, "authenticate", fake_auth)
-    monkeypatch.setattr(gdansk, "snapshot", lambda modules, messages, config, **kwargs: ([], []))
+    monkeypatch.setattr(gdansk, "snapshot", lambda modules, messages, config, **kwargs: ([], [], []))
     monkeypatch.setattr(v, "_kanal_stop", v.threading.Event())
     monkeypatch.setattr(v.GdanskMessageChannel, "_delete_response", lambda self: True)
     monkeypatch.setattr(v, "start_message_channel", lambda handler: None)

@@ -1,5 +1,7 @@
 alias: "Vultron: Nowa Ocena"
 description: Powiadomienie o nowej ocenie (obsługa okresów p1 i p2)
+mode: queued
+max: 1000
 triggers:
   - trigger: state
     id: lista
@@ -7,7 +9,7 @@ triggers:
       - sensor.vultron_oceny_***_p1
       - sensor.vultron_oceny_***_p2
     attribute: lista_przedmiotow
-  # GPE: przy liście ocen w częściach (page_entities) Vultron podaje nowe oceny w nowe_oceny.
+  # GPE podaje nowe oceny bezpośrednio w atrybucie nowe_oceny.
   - trigger: state
     id: nowe
     entity_id:
@@ -29,14 +31,14 @@ actions:
         {% set to_a = trigger.to_state.attributes %}
         {% set from_a = trigger.from_state.attributes if trigger.from_state else {} %}
         {% if trigger.id == 'nowe' %}
-          {# GPE, lista w częściach (page_entities): Vultron podaje nowe oceny wprost #}
+          {# Nowe oceny wykryte przez Vultron #}
           {% set ns = namespace(found=[]) %}
           {% for o in to_a.nowe_oceny | default([]) %}
             {% set ns.found = ns.found + [{"przedmiot": o.przedmiot, "ocena": o.w, "opis": o.i, "data": o.d}] %}
           {% endfor %}
           {{ ns.found }}
-        {% elif to_a.page_entities is defined or from_a.page_entities is defined %}
-          {# Lista w częściach albo przejście z/do części: porównanie list nie ma sensu #}
+        {% elif to_a.nowe_oceny is defined or to_a.page_entities is defined or from_a.page_entities is defined %}
+          {# GPE obsługuje drugi wyzwalacz. Starsze listy dzielone nie mają pełnych danych. #}
           []
         {% else %}
         {% set ns = namespace(found=[]) %}
@@ -100,6 +102,6 @@ actions:
               {{ uczen }} otrzymał(a) **{{ repeat.item.ocena }}** z przedmiotu **{{ repeat.item.przedmiot }}** ({{ okres }}).
 
               Opis: {{ repeat.item.opis }} ({{ repeat.item.data }})
-            # Dodano repeat.index, aby zagwarantować unikalne ID nawet w tej samej milisekundzie
-            notification_id: "ocena_{{ repeat.item.przedmiot | slugify }}_{{ as_timestamp(now()) | int }}_{{ repeat.index }}"
+            # Czas aktualizacji i indeks rozróżniają partie i oceny z tej samej partii.
+            notification_id: "ocena_{{ trigger.entity_id | slugify }}_{{ (as_timestamp(trigger.to_state.last_updated) * 1000000) | int }}_{{ repeat.index }}"
           action: persistent_notification.create

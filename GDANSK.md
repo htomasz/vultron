@@ -38,12 +38,14 @@ A grade sensor whose attributes would exceed HA's limit is split into parts:
 and daily cards merge the parts automatically. Parts left over after a list
 shrinks are no longer listed and are ignored.
 
-Automations cannot see the old full list then, so the period sensor also has
-`nowe_oceny`: grades that appeared since the previous cycle (grade fields +
-`przedmiot` and `wykryto`). The first cycle after Vultron starts has an empty
-list. The grade automations in `automation/` (blueprint, HA, Node-RED) handle
-this; your own automations reading `lista_przedmiotow` should react to
-`nowe_oceny` changes when `page_entities` is present.
+When a period is split or returns from split to inline, the period sensor
+publishes `nowe_oceny` with grades added since the last successful publication.
+The first tracked cycle after startup has no delta. Large updates publish
+several successive batches on the same entity, so automations should react to
+each change to `nowe_oceny`. Exceptionally long descriptions are shortened
+in alerts and remain complete on the grades card. An uninterrupted inline
+list still uses `lista_przedmiotow` for comparisons. Re-import the updated
+blueprint or replace your Home Assistant automation or Node-RED flow.
 
 The messages card combines the root sensor's `wiadomosci` with sensors listed
 in its `page_entities`, keeping large mailboxes below HA's attribute limit.

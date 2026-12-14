@@ -52,3 +52,31 @@ test('powrót z części do jednej encji nie zgłasza wszystkich ocen jako nowyc
     full([grade('5', 'Kartkówka'), grade('3', 'Test'), grade('1', 'Odpowiedź')]), store);
   assert.deepEqual(out.map((p) => p.message.match(/\*\*(.+?)\*\*/)[1]), ['1']);
 });
+
+test('GPE używa delty przy zmniejszeniu listy i w kolejnej aktualizacji inline', () => {
+  const first = grade('5', 'Kartkówka');
+  const added = grade('3', 'Test');
+  const next = grade('1', 'Odpowiedź');
+  const inline = full([first, added], { nowe_oceny: [{ przedmiot: 'Matematyka', ...added }] });
+  const out = run(split([]), inline);
+  assert.equal(out.length, 1);
+  assert.match(out[0].message, /\*\*3\*\*/);
+  assert.deepEqual(run(inline, inline), []);
+  const after = run(inline, full([first, added, next], { nowe_oceny: [{ przedmiot: 'Matematyka', ...next }] }));
+  assert.equal(after.length, 1);
+  assert.match(after[0].message, /\*\*1\*\*/);
+});
+
+test('kolejne partie identycznych ocen mają oddzielne powiadomienia', () => {
+  const mark = { przedmiot: 'Matematyka', ...grade('5', 'Kartkówka') };
+  const old = { ...split([]), last_updated: '2026-12-14T10:00:00.000000+00:00' };
+  const first = { ...split([{ ...mark, wykryto: '2026-12-14T10:01:00.000000' }]),
+    last_updated: '2026-12-14T10:01:00.000001+00:00' };
+  const second = { ...split([{ ...mark, wykryto: '2026-12-14T10:01:00.000001' }]),
+    last_updated: '2026-12-14T10:01:00.000002+00:00' };
+  const a = run(old, first);
+  const b = run(first, second);
+  assert.equal(a.length, 1);
+  assert.equal(b.length, 1);
+  assert.notEqual(a[0].notification_id, b[0].notification_id);
+});

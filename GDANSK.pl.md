@@ -41,12 +41,14 @@ sensor okresu zachowuje stan i wymienia je w `page_entities`, z pustymi
 same. Części, które zostały po zmniejszeniu listy, nie są już wymienione i są
 pomijane.
 
-Automatyzacje nie widzą wtedy starej pełnej listy, więc sensor okresu ma też
-`nowe_oceny`: oceny, które pojawiły się od poprzedniego cyklu (pola oceny +
-`przedmiot` i `wykryto`). Pierwszy cykl po starcie Vultrona ma pustą listę.
-Automatyzacje ocen z `automation/` (blueprint, HA, Node-RED) obsługują to same;
-własne automatyzacje czytające `lista_przedmiotow` powinny przy `page_entities`
-reagować na zmianę `nowe_oceny`.
+Gdy lista okresu jest dzielona lub wraca do jednej encji, sensor okresu
+publikuje `nowe_oceny` z ocenami od ostatniej udanej publikacji. Pierwszy cykl
+po starcie nie zgłasza nowych ocen w tej liście. Duże aktualizacje trafiają
+kolejnymi partiami do tej samej encji, więc automatyzacje powinny reagować na
+każdą zmianę `nowe_oceny`. Wyjątkowo długie opisy są skracane w powiadomieniach
+i pozostają pełne w karcie ocen. Gdy lista nadal mieści się w jednej encji,
+automatyzacje porównują `lista_przedmiotow`. Zaimportuj ponownie blueprint
+lub podmień automatyzację Home Assistanta albo przepływ Node-RED.
 
 Karta wiadomości łączy `wiadomosci` z sensora głównego z sensorami wymienionymi
 w jego `page_entities`, dzięki czemu duże skrzynki mieszczą się w limicie
