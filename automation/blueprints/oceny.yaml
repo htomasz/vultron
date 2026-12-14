@@ -23,13 +23,32 @@ mode: parallel
 
 triggers:
   - trigger: state
+    id: lista
     entity_id: !input vultron_sensors
     attribute: lista_przedmiotow
+  # GPE: przy liście ocen w częściach (page_entities) Vultron podaje nowe oceny w nowe_oceny.
+  - trigger: state
+    id: nowe
+    entity_id: !input vultron_sensors
+    attribute: nowe_oceny
 
 actions:
   - variables:
       # Logika wykrywania zmian w obiektach (odporna na identyczne oceny wpadające tego samego dnia)
       nowe_oceny: >
+        {% set to_a = trigger.to_state.attributes %}
+        {% set from_a = trigger.from_state.attributes if trigger.from_state else {} %}
+        {% if trigger.id == 'nowe' %}
+          {# GPE, lista w częściach (page_entities): Vultron podaje nowe oceny wprost #}
+          {% set ns = namespace(found=[]) %}
+          {% for o in to_a.nowe_oceny | default([]) %}
+            {% set ns.found = ns.found + [{"przedmiot": o.przedmiot, "ocena": o.w, "opis": o.i, "data": o.d}] %}
+          {% endfor %}
+          {{ ns.found }}
+        {% elif to_a.page_entities is defined or from_a.page_entities is defined %}
+          {# Lista w częściach albo przejście z/do części: porównanie list nie ma sensu #}
+          []
+        {% else %}
         {% set old_list = trigger.from_state.attributes.lista_przedmiotow if
         trigger.from_state and trigger.from_state.attributes.lista_przedmiotow
         else [] %}
@@ -71,6 +90,7 @@ actions:
           {% endfor %}
         {% endfor %}
         {{ ns.found }}
+        {% endif %}
 
   # Kontynuuj tylko jeśli znaleziono nową treść. Warunek "trigger.from_state
   # is not none" jest KLUCZOWY: po restarcie HA (lub przy pierwszej

@@ -7,9 +7,11 @@ Credentials and session cookies stay in the add-on; they are never logged.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from urllib.parse import urljoin, urlsplit
@@ -257,7 +259,25 @@ def attribute_size(attrs: dict) -> int:
     return len(json.dumps(attrs, ensure_ascii=False).encode("utf-8"))
 
 
-def partition_grades(root: Reading) -> list[Reading]:
+def new_grades(old_subjects, new_subjects) -> list[dict]:
+    """Oceny z new_subjects, których nie było w old_subjects (z powtórzeniami,
+    po nazwie przedmiotu) - ta sama logika co automatyzacje ocen."""
+    def key(grade):
+        return json.dumps(grade, sort_keys=True, ensure_ascii=False)
+
+    old = Counter((s.get("przedmiot"), key(g)) for s in old_subjects for g in s.get("oceny", []))
+    found = []
+    for subject in new_subjects:
+        for grade in subject.get("oceny", []):
+            k = (subject.get("przedmiot"), key(grade))
+            if old[k] > 0:
+                old[k] -= 1
+            else:
+                found.append({"przedmiot": subject.get("przedmiot"), **grade})
+    return found
+
+
+def partition_grades(root: Reading, nowe: list | None = None) -> list[Reading]:
     if attribute_size({**root.attrs, **PROVIDER_ATTRS}) <= ATTRIBUTE_LIMIT:
         return [root]
 
@@ -293,6 +313,12 @@ def partition_grades(root: Reading) -> list[Reading]:
              "page_entities": [page.entity for page in pages]}
     if attribute_size({**attrs, **PROVIDER_ATTRS}) > ATTRIBUTE_LIMIT:
         raise GdanskError("Lista części ocen przekracza limit HA")
+    # Automatyzacje nie widzą starej pełnej listy części, więc nowe oceny
+    # z poprzedniego cyklu podajemy wprost (ile się zmieści).
+    if nowe is not None:
+        attrs["nowe_oceny"] = list(nowe)
+        while attribute_size({**attrs, **PROVIDER_ATTRS}) > ATTRIBUTE_LIMIT:
+            attrs["nowe_oceny"].pop()
     # Najpierw publikujemy części, potem aktualną listę w encji głównej.
     return [*pages, Reading(root.entity, root.state, root.name, attrs)]
 
@@ -511,7 +537,8 @@ def message_readings(client, module, diaries, cached_bodies=None) -> list[Readin
     return readings
 
 
-def snapshot(modules, message_module, config, today=None, *, cached_bodies=None) -> tuple[list[Reading], list[str]]:
+def snapshot(modules, message_module, config, today=None, *, cached_bodies=None,
+             grade_history=None) -> tuple[list[Reading], list[str]]:
     today = today or date.today()
     monday = today - timedelta(days=today.weekday())
     readings, errors, all_diaries = [], [], []
@@ -539,9 +566,23 @@ def snapshot(modules, message_module, config, today=None, *, cached_bodies=None)
                         detail = str(exc) if isinstance(exc, GdanskError) else type(exc).__name__
                         errors.append(f"{label}: {detail}")
 
+                def period_grades(period):
+                    root = grades(read_api(client, module, "Oceny", okres=period["Id"]), period, diary, today)
+                    nowe = None
+                    if grade_history is not None:
+                        # Pierwszy cykl (np. po restarcie): bez porównania, czyli bez nowych.
+                        previous = grade_history.get(root.entity)
+                        detected = datetime.now().isoformat(timespec="seconds")
+                        nowe = [] if previous is None else [
+                            {**g, "wykryto": detected} for g in new_grades(previous, root.attrs["lista_przedmiotow"])]
+                    readings = partition_grades(root, nowe)
+                    if grade_history is not None:
+                        # Dopiero po udanym podziale: nieopublikowany cykl nie "zjada" nowych ocen.
+                        grade_history[root.entity] = copy.deepcopy(root.attrs["lista_przedmiotow"])
+                    return readings
+
                 for period in diary["Okresy"]:
-                    section("Oceny", lambda p=period: partition_grades(
-                        grades(read_api(client, module, "Oceny", okres=p["Id"]), p, diary, today)))
+                    section("Oceny", lambda p=period: period_grades(p))
                 for delta, suffix in ((-7, "prev"), (0, "curr"), (7, "next")):
                     def plan(delta=delta, suffix=suffix):
                         start = monday + timedelta(days=delta)
