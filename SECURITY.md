@@ -33,12 +33,13 @@ zrzutach ekranu ani w zgłoszeniach. Jeśli wyciekł, wyłącz i włącz 2FA na 
 
 ## Jak dbamy o bezpieczeństwo
 
-- Dodatek HA buduje obraz u Ciebie, lokalnie, z `vultron/Dockerfile`. Obraz jest powtarzalny: baza
+- Dodatek HA i samodzielny kontener pobierają gotowy obraz `ghcr.io/htomasz/vultron` (opis niżej).
+  Obraz z `vultron/Dockerfile` jest powtarzalny: baza
   Alpine przypięta do wersji i digestu, a pakiety Pythona do dokładnych wersji z hashami
   (`vultron/requirements.txt`, instalacja z `--require-hashes`). Pakiety systemowe Alpine (np. Chromium)
   mogą mieć nowsze poprawki z tej samej gałęzi Alpine.
-- Samodzielny kontener (`compose.yaml`) domyślnie pobiera gotowy obraz `ghcr.io/htomasz/vultron`,
-  zbudowany w GitHub Actions z tego repozytorium i skanowany przez Trivy. Obraz jest podpisany
+- Gotowy obraz `ghcr.io/htomasz/vultron` jest zbudowany w GitHub Actions z tego repozytorium
+  i skanowany przez Trivy. Obraz jest podpisany
   (Sigstore, build provenance):
   `gh attestation verify oci://ghcr.io/htomasz/vultron:X.Y.Z -R htomasz/vultron`
 - Zip dołączony do każdego release też jest podpisany:
