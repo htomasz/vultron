@@ -305,7 +305,8 @@ def test_gpe_message_body_uses_read_only_details_and_keeps_raw_key_off_sensors()
         assert slug == "test"
         key = rows[0]["apiGlobalKey"]
         assert gdansk.message_body(client, module, key) == "Linia 1\nLinia 2"
-        return {key: "0123456789abcdef"}
+        # Sztuczny body_id bez losowo wyglądającego ciągu (gitleaks: generic-api-key).
+        return {key: "1" * 16}
 
     with httpx.Client(transport=httpx.MockTransport(handler)) as client:
         readings = gdansk.message_readings(client, module, [{"name": "Uczeń Testowy", "slug": "test"}], cached_bodies)
@@ -313,7 +314,7 @@ def test_gpe_message_body_uses_read_only_details_and_keeps_raw_key_off_sensors()
     assert "test-message-key" not in json.dumps(message)
     assert message["tresc"] == ""
     assert message["przeczytana"] is False
-    assert message["body_id"] == "0123456789abcdef"
+    assert message["body_id"] == "1" * 16
     assert len(requests) == 3
 
 
