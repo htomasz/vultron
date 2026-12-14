@@ -1,6 +1,6 @@
 # 🧩 Changelog
-## **8.2.3 - Ohnosecond** — RRRR-MM-DD
-- **Gotowy obraz zamiast budowania u Ciebie** — dodatek pobiera podpisany obraz `ghcr.io/htomasz/vultron` (amd64 i aarch64), ten sam co samodzielny kontener. Kopia zapasowa HA nie zawiera już obrazu z Chromium (ok. 300 MB mniej na każdej kopii), a instalacja i aktualizacja na Raspberry Pi nie budują niczego. Stary, lokalnie zbudowany obraz HA usuwa przy aktualizacji. Nic nie musisz robić. (#121, zgłosił Tiktack)
+## **8.2.3 - Ohnosecond** — 2026-12-14
+- **Gotowy obraz zamiast budowania u Ciebie** — dodatek pobiera podpisany obraz `ghcr.io/htomasz/vultron` (amd64 i aarch64), ten sam co samodzielny kontener. Kopia zapasowa HA nie zawiera już obrazu z Chromium (ok. 400 MB mniej na każdej kopii, zmierzone na Raspberry Pi), a instalacja i aktualizacja na Raspberry Pi nie budują niczego. Stary, lokalnie zbudowany obraz HA usuwa przy aktualizacji. Nic nie musisz robić. (#121, zgłosił Tiktack)
     - To samo próbowało 7.1.9 i zostało wycofane: sklep HA widział nową wersję, zanim obraz był w GHCR. Wydanie najpierw publikuje obraz, a dopiero potem wersję.
 ## **8.2.2 - Ohnosecond** — 2026-12-14
 - **GPE: duże listy ocen trafiają do HA** — sensor ocen okresu, który przekraczał limit atrybutów HA, był pomijany z błędem w `sensor.vultron_gdansk_status`. Teraz jest dzielony na części (`…_page_N`, `page_entities` w sensorze okresu); karta ocen i karta dzienna łączą je same. Automatyzacje czytające `lista_przedmiotow` wprost: patrz GDANSK.pl.md. (#119, Marek Baczyński)
