@@ -53,3 +53,44 @@ test('długi tekst nie powoduje kwadratowego czasu wyrażeń regularnych', () =>
   // Przed poprawką ok. 8 s; po niej kilka ms. Duży zapas na wolny runner.
   assert.ok(Date.now() - start < 1000, 'getGradeColor za wolne dla długiego wejścia');
 });
+
+test('karta odtwarza oceny GPE z części i reaguje na zmiany bez zmiany encji głównej', () => {
+  const raw = fs.readFileSync(path.join(__dirname, 'fixtures/gdansk/grade_pages.json'), 'utf8');
+  const { root, readings } = JSON.parse(raw.replaceAll('<powtórz-ż>', 'ż'.repeat(JSON.parse(raw).repeat)));
+  const states = Object.fromEntries(readings.map(({ entity, state, attrs }) => [entity, { state, attributes: attrs }]));
+  const [first, last] = states[root.entity].attributes.page_entities;
+  const card = new Card();
+  card.setConfig({ entity: root.entity });
+  card.content = {};
+  card.renderHeader = () => {};
+  const rendered = [];
+  for (const mode of ['ByDate', 'BySubject', 'Final']) {
+    card['render' + mode] = state => rendered.push(state);
+  }
+
+  const lastState = states[last];
+  delete states[last];
+  card.hass = { states };
+  assert.ok(rendered[0].attributes.lista_przedmiotow[0].oceny.length < root.state);
+
+  states[last] = lastState;
+  card.hass = { states };
+  const expected = { ...root.attrs, page_entities: [first, last] };
+  assert.deepEqual(JSON.parse(JSON.stringify(rendered.at(-1).attributes)), expected);
+  for (const mode of ['subject', 'final']) {
+    card._sortMode = mode;
+    card.hass = { states };
+    assert.deepEqual(JSON.parse(JSON.stringify(rendered.at(-1).attributes)), expected);
+  }
+
+  states[root.entity] = { state: root.state, attributes: { ...expected,
+    lista_przedmiotow: [], oceny_opisowe: [], page_entities: [first] } };
+  card.hass = { states };
+  assert.deepEqual(JSON.parse(JSON.stringify(rendered.at(-1).attributes.lista_przedmiotow)),
+    JSON.parse(JSON.stringify(rendered[0].attributes.lista_przedmiotow)));
+
+  const inline = { ...root.attrs, lista_przedmiotow: root.attrs.lista_przedmiotow.slice(1) };
+  states[root.entity] = { state: 0, attributes: inline };
+  card.hass = { states };
+  assert.deepEqual(rendered.at(-1).attributes, inline);
+});

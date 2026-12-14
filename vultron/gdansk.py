@@ -18,7 +18,9 @@ import httpx
 from bs4 import BeautifulSoup
 
 PORTAL = "https://uonetplus.edu.gdansk.pl/gdansk/"
+PROVIDER_ATTRS = {"provider": "gdansk", "source_url": PORTAL}
 STUDENT_HOST = "uonetplus-uczen.edu.gdansk.pl"
+ATTRIBUTE_LIMIT = 15_000
 MESSAGES_HOST = "uonetplus-wiadomosciplus.edu.gdansk.pl"
 LOGIN_HOST = "logowanie.edu.gdansk.pl"
 READ_ENDPOINTS = frozenset({
@@ -251,6 +253,50 @@ def grades(data, period, diary, today) -> Reading:
                     "oceny_opisowe": data.get("OcenyOpisowe") or [], "state_meaning": "liczba_ocen"})
 
 
+def attribute_size(attrs: dict) -> int:
+    return len(json.dumps(attrs, ensure_ascii=False).encode("utf-8"))
+
+
+def partition_grades(root: Reading) -> list[Reading]:
+    if attribute_size({**root.attrs, **PROVIDER_ATTRS}) <= ATTRIBUTE_LIMIT:
+        return [root]
+
+    def page_attrs():
+        return {"parent_entity": root.entity, "lista_przedmiotow": [], "oceny_opisowe": []}
+
+    chunks = [page_attrs()]
+
+    def add(key, entry):
+        current = chunks[-1]
+        current[key].append(entry)
+        if attribute_size({**current, **PROVIDER_ATTRS}) <= ATTRIBUTE_LIMIT:
+            return
+        current[key].pop()
+        current = page_attrs()
+        current[key].append(entry)
+        if attribute_size({**current, **PROVIDER_ATTRS}) > ATTRIBUTE_LIMIT:
+            raise GdanskError("Pojedynczy wpis ocen przekracza limit HA")
+        chunks.append(current)
+
+    # Indeks zachowuje kolejność i rozróżnia przedmioty o tej samej nazwie.
+    for index, subject in enumerate(root.attrs["lista_przedmiotow"]):
+        add("lista_przedmiotow", {**subject, "subject_index": index, "oceny": []})
+        for grade in subject["oceny"]:
+            add("lista_przedmiotow", {"przedmiot": subject["przedmiot"],
+                                     "subject_index": index, "oceny": [grade]})
+    for entry in root.attrs["oceny_opisowe"]:
+        add("oceny_opisowe", entry)
+
+    pages = [Reading(f"{root.entity}_page_{i}", i, f"{root.name} (część {i})", chunk)
+             for i, chunk in enumerate(chunks, 1)]
+    attrs = {**root.attrs, "lista_przedmiotow": [], "oceny_opisowe": [],
+             "page_entities": [page.entity for page in pages]}
+    if attribute_size({**attrs, **PROVIDER_ATTRS}) > ATTRIBUTE_LIMIT:
+        raise GdanskError("Lista części ocen przekracza limit HA")
+    # Najpierw publikujemy części, potem aktualną listę w encji głównej.
+    return [*pages, Reading(root.entity, root.state, root.name, attrs)]
+
+
 def timetable(data) -> tuple[list, list]:
     if not isinstance(data, dict) or "Rows" not in data or "Headers" not in data:
         raise GdanskError("Niepoprawny format planu lekcji")
@@ -411,7 +457,18 @@ def partition_messages(messages, diary) -> list[Reading]:
     return readings
 
 
-def message_readings(client, module, diaries) -> list[Reading]:
+def message_body(client: httpx.Client, module: Module, key: str) -> str:
+    checked_url(module.base, MESSAGES_HOST)
+    response = client.get(module.base + "api/WiadomoscSzczegoly", params={"apiGlobalKey": key}, timeout=8)
+    if response.status_code == 429 or response.status_code >= 500:
+        response.raise_for_status()
+    detail = response_json(response)
+    if not isinstance(detail, dict) or not isinstance(detail.get("tresc"), str):
+        raise GdanskError("Niepoprawny format treści wiadomości")
+    return plain(detail["tresc"])
+
+
+def message_readings(client, module, diaries, cached_bodies=None) -> list[Reading]:
     checked_url(module.base, MESSAGES_HOST)
     mailboxes = response_json(client.get(module.base + "api/Skrzynki"))
     if not isinstance(mailboxes, list):
@@ -439,15 +496,22 @@ def message_readings(client, module, diaries) -> list[Reading]:
             last_id = next_id
         else:
             raise GdanskError("Skrzynka przekroczyła limit bezpiecznej liczby zapytań")
-        messages = [{"data": (row.get("data") or "").replace("T", " ")[:16],
-                     "nadawca": row.get("korespondenci") or "", "temat": row.get("temat") or "",
-                     "przeczytana": row.get("przeczytana") is True, "tresc": "",
-                     "url": "https://uonetplus-wiadomosciplus.edu.gdansk.pl/gdansk/App/odebrane"} for row in rows]
+        body_ids = cached_bodies(client, module, diary["slug"], rows) if cached_bodies is not None else {}
+        messages = []
+        for row in rows:
+            message = {"data": (row.get("data") or "").replace("T", " ")[:16],
+                       "nadawca": row.get("korespondenci") or "", "temat": row.get("temat") or "",
+                       "przeczytana": row.get("przeczytana") is True, "tresc": "",
+                       "url": "https://uonetplus-wiadomosciplus.edu.gdansk.pl/gdansk/App/odebrane"}
+            key = row.get("apiGlobalKey")
+            if isinstance(key, str) and key in body_ids:
+                message["body_id"] = body_ids[key]
+            messages.append(message)
         readings.extend(partition_messages(messages, diary))
     return readings
 
 
-def snapshot(modules, message_module, config, today=None) -> tuple[list[Reading], list[str]]:
+def snapshot(modules, message_module, config, today=None, *, cached_bodies=None) -> tuple[list[Reading], list[str]]:
     today = today or date.today()
     monday = today - timedelta(days=today.weekday())
     readings, errors, all_diaries = [], [], []
@@ -476,7 +540,8 @@ def snapshot(modules, message_module, config, today=None) -> tuple[list[Reading]
                         errors.append(f"{label}: {detail}")
 
                 for period in diary["Okresy"]:
-                    section("Oceny", lambda p=period: [grades(read_api(client, module, "Oceny", okres=p["Id"]), p, diary, today)])
+                    section("Oceny", lambda p=period: partition_grades(
+                        grades(read_api(client, module, "Oceny", okres=p["Id"]), p, diary, today)))
                 for delta, suffix in ((-7, "prev"), (0, "curr"), (7, "next")):
                     def plan(delta=delta, suffix=suffix):
                         start = monday + timedelta(days=delta)
@@ -540,11 +605,11 @@ def snapshot(modules, message_module, config, today=None) -> tuple[list[Reading]
     if message_module:
         try:
             with client_for(message_module) as client:
-                readings.extend(message_readings(client, message_module, all_diaries))
+                readings.extend(message_readings(client, message_module, all_diaries, cached_bodies))
         except (GdanskError, ValueError, KeyError, TypeError, httpx.HTTPError) as exc:
             errors.append("Wiadomości: " + (str(exc) if isinstance(exc, GdanskError) else type(exc).__name__))
     else:
         errors.append("Wiadomości: brak modułu na stronie startowej")
     for reading in readings:
-        reading.attrs.update({"provider": "gdansk", "source_url": PORTAL})
+        reading.attrs.update(PROVIDER_ATTRS)
     return readings, errors

@@ -397,8 +397,11 @@ def _run_gpe_loop(v, monkeypatch, published, *, is_addon, outcomes, expect_calls
         return None
 
     monkeypatch.setattr(gdansk, "authenticate", fake_auth)
-    monkeypatch.setattr(gdansk, "snapshot", lambda modules, messages, config: ([], []))
+    monkeypatch.setattr(gdansk, "snapshot", lambda modules, messages, config, **kwargs: ([], []))
     # Pętla GPE jest w vultron.py: podmiana tylko tam.
+    monkeypatch.setattr(v, "_kanal_stop", v.threading.Event())
+    monkeypatch.setattr(v.GdanskMessageChannel, "_delete_response", lambda self: True)
+    monkeypatch.setattr(v, "start_message_channel", lambda handler: None)
     monkeypatch.setattr(v, "asyncio", proxy)
     monkeypatch.setattr(v, "IS_ADDON", is_addon)
     monkeypatch.setattr(v, "_test_mode", True)
@@ -1477,7 +1480,7 @@ class _FakeWS:
         pass
 
 
-def _run_loop(v, monkeypatch, ws, helper_exists):
+def _run_loop(v, monkeypatch, ws, helper_exists, handler=None):
     patch_edu(monkeypatch, v, "create_connection", lambda url, timeout: ws)
     monkeypatch.setattr(v.httpx, "get", lambda *a, **k: SimpleNamespace(
         status_code=200 if helper_exists else 404))
@@ -1485,7 +1488,7 @@ def _run_loop(v, monkeypatch, ws, helper_exists):
     monkeypatch.setattr(edu_messages, "handle_zadanie", handled.append)
     v._kanal_stop.clear()
     try:
-        edu_messages._kanal_loop()
+        edu_messages._kanal_loop(handler)
     finally:
         v._kanal_stop.clear()
     return handled
@@ -1502,6 +1505,14 @@ def test_channel_loop_creates_helper_subscribes_and_handles_changes(v, monkeypat
     assert types_sent == ["auth", "input_text/create", "subscribe_entities"]
     assert ws.sent[2]["entity_ids"] == ["input_text.vultron_zadanie"]
     assert "Utworzono pomocnik" in caplog.text and "test-token" not in caplog.text
+
+
+def test_channel_loop_passes_requests_to_given_handler(v, monkeypatch):
+    # GPE podaje własną obsługę żądań; handle_zadanie (eduVULCAN) nie może jej dostać.
+    events = [{"id": 2, "type": "event", "event": {"c": {"input_text.vultron_zadanie": {"+": {"s": "gpe"}}}}}]
+    gpe = []
+    handled = _run_loop(v, monkeypatch, _FakeWS(v, events), helper_exists=True, handler=gpe.append)
+    assert gpe == ["gpe"] and handled == []
 
 
 def test_channel_loop_existing_helper_and_missing_rights(v, monkeypatch, caplog):
@@ -2167,3 +2178,143 @@ def test_resource_plan_selected_cards_removes_others(v):
         ("delete", "vultron-grades-card.js", {"resource_id": "g"}),
         ("create", "vultron-uwagi-card.js", {"res_type": "module", "url": "/local/vultron/vultron-uwagi-card.js?v=8.1.6"}),
     ]
+
+
+def test_gpe_body_cleanup_covers_ambiguous_post_and_retries_failed_delete(v, monkeypatch):
+    class Timer:
+        name = "testowe wygasanie"
+
+        def __init__(self, delay, callback):
+            self.callback = callback
+            timers.append(self)
+        def start(self):
+            pass
+        def cancel(self):
+            pass
+
+    def lost_reply(*args, **kwargs):
+        raise httpx.ReadTimeout("Brak odpowiedzi po zapisie")
+
+    timers = []
+    statuses = iter([503, 404])
+    monkeypatch.setattr(v, "_kanal_stop", v.threading.Event())
+    monkeypatch.setattr(v.threading, "Timer", Timer)
+    monkeypatch.setattr(v.threading, "current_thread", lambda: timers[-1])
+    monkeypatch.setattr(v.httpx, "post", lost_reply)
+    monkeypatch.setattr(v.httpx, "delete", lambda *a, **k: httpx.Response(next(statuses)))
+    cache = SimpleNamespace(body=lambda *a: "Treść testowa")
+    channel = v.GdanskMessageChannel(cache)
+    with pytest.raises(httpx.ReadTimeout):
+        channel.handle("otworz:0123456789abcdef:12345678")
+    assert len(timers) == 1
+    timers[0].callback()
+    assert len(timers) == 2
+    timers[1].callback()
+    assert channel._expiry is None
+
+
+def test_gpe_message_backfill_resumes_newest_first_per_pupil_and_prunes_old_bodies(v, db, monkeypatch):
+    from datetime import date
+
+    monkeypatch.syspath_prepend(str(SRC.parent))
+
+    calls = []
+
+    def get_body(client, module, key):
+        calls.append(key)
+        return "Treść wiadomości"
+
+    today = date(2026, 12, 14)
+    defaults = v.GdanskBodyCache({})
+    assert defaults.limit == 10 and defaults.age == 30
+    assert v.GdanskBodyCache({"gdansk_message_fetch_limit": 40}).limit == 20
+    cache = v.GdanskBodyCache({"gdansk_message_fetch_limit": 2, "gdansk_message_max_age_days": 3})
+    rows = [{"apiGlobalKey": key, "data": stamp} for key, stamp in [
+        ("middle", "2026-12-13T10:00:00"), ("expired", "2026-12-10T09:00:00"),
+        ("edge", "2026-12-11T09:00:00"), ("newest", "2026-12-14T10:00:01"),
+        ("future", "2026-12-15T10:00:00"), ("invalid", "2026-12-40T00:00:00"),
+    ]]
+    errors = []
+
+    def sync(slug):
+        return cache.backfill(None, None, slug, rows, today, errors, get_body)
+
+    first = sync("pierwszy")
+    second = sync("drugi")
+    assert calls == ["newest", "middle", "newest", "middle"]
+    assert set(first) == set(second) == {"newest", "middle"}
+    assert first["newest"] != second["newest"]
+    assert cache.body(first["newest"], today) == "Treść wiadomości"
+    assert set(sync("pierwszy")) == {"newest", "middle", "edge"}
+    assert calls[-1] == "edge"
+    assert len(calls) == 5
+    assert not errors
+
+    later = date(2026, 12, 17)
+    assert cache.body(first["middle"], later) is None
+    cache.prune(later)
+    assert db.execute("SELECT COUNT(*) FROM gdansk_message_cache").fetchone()[0] == 2
+
+
+def test_gpe_message_backfill_counts_failed_downloads_towards_limit(v, db, monkeypatch):
+    from datetime import date
+
+    monkeypatch.syspath_prepend(str(SRC.parent))
+    import gdansk
+
+    def missing(client, module, key):
+        calls.append(key)
+        raise gdansk.GdanskError("Niepoprawna treść")
+
+    calls = []
+    errors = []
+    cache = v.GdanskBodyCache({"gdansk_message_fetch_limit": 1})
+    rows = [{"apiGlobalKey": "starsza", "data": "2026-12-13T12:00:00"},
+            {"apiGlobalKey": "nowsza", "data": "2026-12-14T12:00:00"}]
+    assert cache.backfill(None, None, "test", rows, date(2026, 12, 14), errors, missing) == {}
+    assert calls == ["nowsza"]
+    assert len(errors) == 1
+
+
+def test_gpe_background_body_requests_are_spaced_across_pupils_and_stop_on_rate_limit(v, db, monkeypatch):
+    from datetime import date
+
+    monkeypatch.syspath_prepend(str(SRC.parent))
+    import gdansk
+
+    elapsed = 100
+    waits = []
+    requests = []
+
+    def sleep(seconds):
+        nonlocal elapsed
+        waits.append(seconds)
+        elapsed += seconds
+
+    def body(client, module, key):
+        nonlocal elapsed
+        requests.append((key, elapsed))
+        elapsed += 2
+        if key == "limit":
+            raise httpx.HTTPStatusError("Limit", request=None, response=httpx.Response(429))
+        return "Treść testowa"
+
+    jitter = iter([0, 9, 4])
+    monkeypatch.setattr(v, "time", SimpleNamespace(monotonic=lambda: elapsed, sleep=sleep))
+    monkeypatch.setattr(v, "secrets", SimpleNamespace(randbelow=lambda bound: next(jitter)))
+    monkeypatch.setattr(gdansk, "message_body", body)
+    fetch = v.GdanskBodyFetch(deadline=200, stopped=lambda: False)
+    cache = v.GdanskBodyCache({})
+    errors = []
+    today = date(2026, 12, 14)
+
+    def sync(slug, *keys):
+        rows = [{"apiGlobalKey": key, "data": "2026-12-14T12:00:00"} for key in keys]
+        return cache.backfill(None, None, slug, rows, today, errors, fetch)
+
+    assert set(sync("pierwszy", "pierwsza", "druga")) == {"pierwsza", "druga"}
+    assert not sync("drugi", "limit")
+    assert not sync("trzeci", "pominięta")
+    assert waits == [1, 10]
+    assert requests == [("pierwsza", 100), ("druga", 103), ("limit", 115)]
+    assert len(errors) == 1

@@ -256,3 +256,65 @@ test('frekwencja: każda kategoria poza obecnością, nieznany kod też', () => 
     'Zwolnienie — 12:35', 'Frekwencja (kod 9) — 13:30',
   ]);
 });
+
+test('GPE: karta pyta tylko o aktualne części ocen danego dziecka', () => {
+  const card = new Card();
+  card.setConfig({ slug: 'test' });
+  const root = 'sensor.vultron_oceny_test_p1';
+  const page = root + '_page_1';
+  const retired = root + '_page_2';
+  const states = {
+    [root]: { attributes: { page_entities: [page, retired] } },
+    [page]: { attributes: { parent_entity: root } },
+    [retired]: { attributes: { parent_entity: root } },
+    'sensor.vultron_oceny_inny_p1': { attributes: {} },
+  };
+  assert.deepEqual(Array.from(card._encje({ states }), ([id]) => id), [root, page, retired]);
+  states[root].attributes.page_entities.pop();
+  assert.deepEqual(Array.from(card._encje({ states }), ([id]) => id), [root, page]);
+});
+
+test('GPE: pierwsza nowa ocena w nowej części zachowuje czas, przeniesiona nie jest nowością', () => {
+  const parent = 'sensor.vultron_oceny_test_p1';
+  const oceny = (...wpisy) => [{ przedmiot: 'Fizyka', oceny: wpisy.map(w => ({ w })) }];
+  const root = [
+    { s: '1', a: { student_slug: 'test', period_number: 1, lista_przedmiotow: oceny('4') }, lu: T0 },
+    { s: '2', a: { student_slug: 'test', period_number: 1, lista_przedmiotow: [] }, lu: T0 + 11 },
+  ];
+  const page = [
+    { s: '1', a: { parent_entity: parent, lista_przedmiotow: oceny('4', '5') }, lu: T0 + 10 },
+  ];
+  const out = Card.nowosci('oceny', root, page);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].dane.w, '5');
+  assert.equal(out[0].ts, (T0 + 10) * 1000);
+  assert.equal(Card.nowosci('oceny', root.slice(1), page).length, 0);
+});
+
+test('GPE: po powrocie do jednej encji historia części zapobiega powtórnym powiadomieniom', async () => {
+  const card = new Card();
+  card.setConfig({ slug: 'test', days: 3 });
+  const root = 'sensor.vultron_oceny_test_p1';
+  const page = root + '_page_1';
+  const teraz = Math.floor(Date.now() / 1000);
+  const a = { student_slug: 'test', period_number: 1 };
+  const oceny = (...wpisy) => [{ przedmiot: 'Fizyka', oceny: wpisy.map(w => ({ w })) }];
+  const historia = {
+    [root]: [
+      { s: '1', a: { ...a, page_entities: [page], lista_przedmiotow: [] }, lu: teraz - 120 },
+      { s: '2', a: { ...a, lista_przedmiotow: oceny('4', '5') }, lu: teraz - 60 },
+    ],
+    [page]: [{ s: '1', a: { parent_entity: root, lista_przedmiotow: oceny('4') }, lu: teraz - 121 }],
+  };
+  const zapytania = [];
+  card.hass = {
+    states: { [root]: { attributes: a, last_updated: 'now' } },
+    callWS: async ({ entity_ids }) => {
+      zapytania.push([...entity_ids]);
+      return Object.fromEntries(entity_ids.map(id => [id, historia[id]]));
+    },
+  };
+  await tick();
+  assert.deepEqual(zapytania, [[root], [page]]);
+  assert.deepEqual(Array.from(card._zdarzenia, z => z.dane.w), ['5']);
+});

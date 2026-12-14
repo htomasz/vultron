@@ -20,6 +20,28 @@ def fixture(name):
     return value.get("data", value) if isinstance(value, dict) else value
 
 
+def test_large_grade_reading_matches_card_fixture_and_shrinks_to_inline():
+    raw = (FIXTURES / "grade_pages.json").read_text(encoding="utf-8")
+    repeat = json.loads(raw)["repeat"]
+    sample = json.loads(raw.replace("<powtórz-ż>", "ż" * repeat))
+    root = gdansk.Reading(**sample["root"])
+    assert len(json.dumps(root.attrs, ensure_ascii=False)) < gdansk.ATTRIBUTE_LIMIT
+    assert gdansk.attribute_size(root.attrs) > gdansk.ATTRIBUTE_LIMIT
+
+    readings = gdansk.partition_grades(root)
+    assert len(readings) > 2
+    assert [vars(reading) for reading in readings] == sample["readings"]
+    assert all(gdansk.attribute_size(reading.attrs) <= gdansk.ATTRIBUTE_LIMIT for reading in readings)
+    assert readings[-1].entity == root.entity
+    assert readings[-1].state == root.state
+    assert readings[-1].attrs["page_entities"] == [reading.entity for reading in readings[:-1]]
+
+    root.attrs["lista_przedmiotow"][0]["oceny"] = root.attrs["lista_przedmiotow"][0]["oceny"][:1]
+    root.state = 1
+    assert gdansk.partition_grades(root) == [root]
+    assert "page_entities" not in root.attrs
+
+
 def test_failed_login_does_not_expose_portal_text_and_cleans_up_browser(monkeypatch):
     from selenium.common.exceptions import TimeoutException
     from selenium.webdriver.common.by import By
@@ -191,7 +213,8 @@ def test_assignments_preserve_multiline_description():
     assert "\n" in task["opis"]
 
 
-def test_full_snapshot_contract_and_partial_failure_preserve_other_sections(monkeypatch):
+@pytest.mark.parametrize("large_grades", [False, True])
+def test_full_snapshot_contract_and_partial_failure_preserve_other_sections(monkeypatch, large_grades):
     requests = []
     mapping = {"UczenDziennik": "UczenDziennik.json", "UczenCache": "UczenCache.json",
                "Oceny": "Oceny.json", "PlanZajec": "PlanLekcji.json", "Frekwencja": "Frekwencja.json",
@@ -207,13 +230,27 @@ def test_full_snapshot_contract_and_partial_failure_preserve_other_sections(monk
             assert body["statusFilter"] == -1
         if endpoint == "Zebrania":
             return httpx.Response(503)
-        return httpx.Response(200, json={"success": True, "data": fixture(mapping[endpoint])})
+        data = fixture(mapping[endpoint])
+        if endpoint == "Oceny" and large_grades:
+            data = {"Oceny": [{"Przedmiot": "Przedmiot testowy", "OcenyCzastkowe": [
+                {"Wpis": "5", "NazwaKolumny": opis} for opis in ["ż" * 6500, "ź" * 1500]
+            ]}]}
+        return httpx.Response(200, json={"success": True, "data": data})
 
     monkeypatch.setattr(gdansk, "client_for", lambda _: httpx.Client(transport=httpx.MockTransport(handler)))
     module = gdansk.Module("https://uonetplus-uczen.edu.gdansk.pl/gdansk/test/", {}, [])
     readings, errors = gdansk.snapshot([module], None, {}, today=date(2016, 10, 3))
     entities = {r.entity: r for r in readings}
-    assert "sensor.vultron_oceny_jan_kowalski_p1" in entities
+    root = entities["sensor.vultron_oceny_jan_kowalski_p1"]
+    if large_grades:
+        pages = [entities[page] for page in root.attrs["page_entities"]]
+        assert root.state == 2
+        assert all(gdansk.attribute_size(r.attrs) <= gdansk.ATTRIBUTE_LIMIT for r in [*pages, root])
+        assert [o["i"] for page in pages for p in page.attrs["lista_przedmiotow"] for o in p["oceny"]] == [
+            "ż" * 6500, "ź" * 1500,
+        ]
+    else:
+        assert "page_entities" not in root.attrs
     assert "sensor.vultron_plan_jan_kowalski_next" in entities
     assert "sensor.vultron_zebrania_jan_kowalski" not in entities
     assert any(e.startswith("Zebrania:") for e in errors)
@@ -247,6 +284,37 @@ def test_ambiguous_mailbox_is_not_assigned_to_wrong_child():
     module = gdansk.Module("https://uonetplus-wiadomosciplus.edu.gdansk.pl/gdansk/", {}, [])
     with httpx.Client(transport=transport) as client, pytest.raises(gdansk.GdanskError):
         gdansk.message_readings(client, module, [{"name": "Jan Kowalski", "slug": "jan_kowalski"}])
+
+
+def test_gpe_message_body_uses_read_only_details_and_keeps_raw_key_off_sensors():
+    module = gdansk.Module("https://uonetplus-wiadomosciplus.edu.gdansk.pl/gdansk/", {}, [])
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        assert request.method == "GET"
+        if request.url.path.endswith("/Skrzynki"):
+            return httpx.Response(200, json=[{"globalKey": "test-inbox", "nazwa": "Uczeń Testowy"}])
+        if request.url.path.endswith("/OdebraneSkrzynka"):
+            return httpx.Response(200, json=[{"apiGlobalKey": "test-message-key", "przeczytana": False}])
+        assert request.url.path.endswith("/WiadomoscSzczegoly")
+        assert request.url.params["apiGlobalKey"] == "test-message-key"
+        return httpx.Response(200, json={"tresc": "<p>Linia 1<br>Linia 2</p><script>Pomijamy</script>"})
+
+    def cached_bodies(client, module, slug, rows):
+        assert slug == "test"
+        key = rows[0]["apiGlobalKey"]
+        assert gdansk.message_body(client, module, key) == "Linia 1\nLinia 2"
+        return {key: "0123456789abcdef"}
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        readings = gdansk.message_readings(client, module, [{"name": "Uczeń Testowy", "slug": "test"}], cached_bodies)
+    message = readings[-1].attrs["wiadomosci"][0]
+    assert "test-message-key" not in json.dumps(message)
+    assert message["tresc"] == ""
+    assert message["przeczytana"] is False
+    assert message["body_id"] == "0123456789abcdef"
+    assert len(requests) == 3
 
 
 def test_large_mailbox_preserves_order_titles_and_unread_total_across_pages():

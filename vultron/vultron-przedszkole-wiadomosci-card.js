@@ -119,7 +119,7 @@ class VultronPrzedszkoleWiadomosciCard extends HTMLElement {
     }));
   }
 
-  _requestBody(id) {
+  _requestBody(id, gdansk = false) {
     const body = this.querySelector('#m-body');
     if (this._pending) clearTimeout(this._pending.timer);
     this._pending = null;
@@ -134,7 +134,7 @@ class VultronPrzedszkoleWiadomosciCard extends HTMLElement {
       this._pending = null;
       body.innerText = 'Vultron nie odpowiada. Spróbuj za chwilę.';
     }, 5000);
-    this._pending = { nonce, timer };
+    this._pending = { id, nonce, timer, gdansk };
     this._sendRequest(`otworz:${id}:${nonce}`).catch(() => {
       if (this._pending?.nonce !== nonce) return;
       clearTimeout(timer);
@@ -145,12 +145,16 @@ class VultronPrzedszkoleWiadomosciCard extends HTMLElement {
 
   _checkResponse(hass) {
     const p = this._pending;
-    const a = hass.states['sensor.vultron_wiadomosc_otwarta']?.attributes;
-    if (!p || !a || a.nonce !== p.nonce) return;
+    if (!p) return;
+    const entity = p.gdansk ? 'sensor.vultron_gdansk_wiadomosc_otwarta' : 'sensor.vultron_wiadomosc_otwarta';
+    const a = hass.states[entity]?.attributes;
+    if (!a || a.nonce !== p.nonce || (p.gdansk && a.id !== p.id)) return;
     clearTimeout(p.timer);
     this._pending = null;
     const body = this.querySelector('#m-body');
-    if (a.tresc) body.innerHTML = this._sanitizeHTML(a.tresc);
+    if (p.gdansk) {
+      body.textContent = a.tresc || (a.blad ? 'Treść tej wiadomości nie jest już dostępna w pamięci Vultrona.' : '(brak treści)');
+    } else if (a.tresc) body.innerHTML = this._sanitizeHTML(a.tresc);
     else body.innerText = a.blad ? 'Nie ma tej wiadomości w bazie Vultrona.' : '(brak treści)';
   }
 

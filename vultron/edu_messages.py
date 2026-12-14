@@ -586,7 +586,7 @@ def _zadanie_from_event(msg: dict) -> str | None:
 _kanal_stop = threading.Event()
 
 
-def _kanal_loop() -> None:
+def _kanal_loop(handler=None) -> None:
     """Wątek nasłuchu żądań kart; po zerwaniu połączenia (restart HA) wraca
     z rosnącą przerwą."""
     from websocket import WebSocketTimeoutException
@@ -614,7 +614,7 @@ def _kanal_loop() -> None:
                 value = _zadanie_from_event(msg)
                 if value is not None:
                     try:
-                        handle_zadanie(value)
+                        (handler or handle_zadanie)(value)
                     except Exception as e:
                         logger.warning("[KANAŁ] błąd obsługi żądania: %s", type(e).__name__)
         except Exception as e:
@@ -632,5 +632,6 @@ def _kanal_loop() -> None:
         delay = min(delay * 2, 300)
 
 
-def start_message_channel() -> None:
-    threading.Thread(target=_kanal_loop, name="kanal-wiadomosci", daemon=True).start()
+def start_message_channel(handler=None) -> None:
+    # handler: obsługa żądań innego dostawcy (GPE); domyślnie handle_zadanie.
+    threading.Thread(target=_kanal_loop, args=(handler,), name="kanal-wiadomosci", daemon=True).start()

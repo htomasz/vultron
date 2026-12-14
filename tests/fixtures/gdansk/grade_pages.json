@@ -1,0 +1,161 @@
+{
+  "repeat": 950,
+  "root": {
+    "entity": "sensor.vultron_oceny_test_p1",
+    "state": 8,
+    "name": "Oceny: Uczeń testowy (P1)",
+    "attrs": {
+      "lista_przedmiotow": [
+        {
+          "przedmiot": "Przedmiot testowy",
+          "oceny": [
+            { "w": "1", "d": "14.12", "data": "2026-12-14", "i": "<powtórz-ż>", "nauczyciel": "Autor testowy", "waga": 2 },
+            { "w": "2", "d": "14.12", "data": "2026-12-14", "i": "<powtórz-ż>", "nauczyciel": "Autor testowy", "waga": 2 },
+            { "w": "3", "d": "14.12", "data": "2026-12-14", "i": "<powtórz-ż>", "nauczyciel": "Autor testowy", "waga": 2 },
+            { "w": "4", "d": "14.12", "data": "2026-12-14", "i": "<powtórz-ż>", "nauczyciel": "Autor testowy", "waga": 2 },
+            { "w": "5", "d": "14.12", "data": "2026-12-14", "i": "<powtórz-ż>", "nauczyciel": "Autor testowy", "waga": 2 },
+            { "w": "6", "d": "14.12", "data": "2026-12-14", "i": "<powtórz-ż>", "nauczyciel": "Autor testowy", "waga": 2 },
+            { "w": "7", "d": "14.12", "data": "2026-12-14", "i": "<powtórz-ż>", "nauczyciel": "Autor testowy", "waga": 2 },
+            { "w": "8", "d": "14.12", "data": "2026-12-14", "i": "<powtórz-ż>", "nauczyciel": "Autor testowy", "waga": 2 }
+          ],
+          "srednia": 4,
+          "proponowana": "5",
+          "okresowa": null
+        },
+        {
+          "przedmiot": "Przedmiot testowy",
+          "oceny": [],
+          "srednia": null,
+          "proponowana": null,
+          "okresowa": "6"
+        }
+      ],
+      "period_number": 1,
+      "student_slug": "test",
+      "active_period": true,
+      "oceny_opisowe": [
+        {
+          "opis": "Wpis testowy"
+        }
+      ],
+      "state_meaning": "liczba_ocen"
+    }
+  },
+  "readings": [
+    {
+      "entity": "sensor.vultron_oceny_test_p1_page_1",
+      "state": 1,
+      "name": "Oceny: Uczeń testowy (P1) (część 1)",
+      "attrs": {
+        "parent_entity": "sensor.vultron_oceny_test_p1",
+        "lista_przedmiotow": [
+          {
+            "przedmiot": "Przedmiot testowy",
+            "oceny": [],
+            "srednia": 4,
+            "proponowana": "5",
+            "okresowa": null,
+            "subject_index": 0
+          },
+          {
+            "przedmiot": "Przedmiot testowy",
+            "subject_index": 0,
+            "oceny": [
+              { "w": "1", "d": "14.12", "data": "2026-12-14", "i": "<powtórz-ż>", "nauczyciel": "Autor testowy", "waga": 2 }
+            ]
+          },
+          {
+            "przedmiot": "Przedmiot testowy",
+            "subject_index": 0,
+            "oceny": [
+              { "w": "2", "d": "14.12", "data": "2026-12-14", "i": "<powtórz-ż>", "nauczyciel": "Autor testowy", "waga": 2 }
+            ]
+          },
+          {
+            "przedmiot": "Przedmiot testowy",
+            "subject_index": 0,
+            "oceny": [
+              { "w": "3", "d": "14.12", "data": "2026-12-14", "i": "<powtórz-ż>", "nauczyciel": "Autor testowy", "waga": 2 }
+            ]
+          },
+          {
+            "przedmiot": "Przedmiot testowy",
+            "subject_index": 0,
+            "oceny": [
+              { "w": "4", "d": "14.12", "data": "2026-12-14", "i": "<powtórz-ż>", "nauczyciel": "Autor testowy", "waga": 2 }
+            ]
+          },
+          {
+            "przedmiot": "Przedmiot testowy",
+            "subject_index": 0,
+            "oceny": [
+              { "w": "5", "d": "14.12", "data": "2026-12-14", "i": "<powtórz-ż>", "nauczyciel": "Autor testowy", "waga": 2 }
+            ]
+          },
+          {
+            "przedmiot": "Przedmiot testowy",
+            "subject_index": 0,
+            "oceny": [
+              { "w": "6", "d": "14.12", "data": "2026-12-14", "i": "<powtórz-ż>", "nauczyciel": "Autor testowy", "waga": 2 }
+            ]
+          },
+          {
+            "przedmiot": "Przedmiot testowy",
+            "subject_index": 0,
+            "oceny": [
+              { "w": "7", "d": "14.12", "data": "2026-12-14", "i": "<powtórz-ż>", "nauczyciel": "Autor testowy", "waga": 2 }
+            ]
+          }
+        ],
+        "oceny_opisowe": []
+      }
+    },
+    {
+      "entity": "sensor.vultron_oceny_test_p1_page_2",
+      "state": 2,
+      "name": "Oceny: Uczeń testowy (P1) (część 2)",
+      "attrs": {
+        "parent_entity": "sensor.vultron_oceny_test_p1",
+        "lista_przedmiotow": [
+          {
+            "przedmiot": "Przedmiot testowy",
+            "subject_index": 0,
+            "oceny": [
+              { "w": "8", "d": "14.12", "data": "2026-12-14", "i": "<powtórz-ż>", "nauczyciel": "Autor testowy", "waga": 2 }
+            ]
+          },
+          {
+            "przedmiot": "Przedmiot testowy",
+            "oceny": [],
+            "srednia": null,
+            "proponowana": null,
+            "okresowa": "6",
+            "subject_index": 1
+          }
+        ],
+        "oceny_opisowe": [
+          {
+            "opis": "Wpis testowy"
+          }
+        ]
+      }
+    },
+    {
+      "entity": "sensor.vultron_oceny_test_p1",
+      "state": 8,
+      "name": "Oceny: Uczeń testowy (P1)",
+      "attrs": {
+        "lista_przedmiotow": [],
+        "period_number": 1,
+        "student_slug": "test",
+        "active_period": true,
+        "oceny_opisowe": [],
+        "state_meaning": "liczba_ocen",
+        "page_entities": [
+          "sensor.vultron_oceny_test_p1_page_1",
+          "sensor.vultron_oceny_test_p1_page_2"
+        ]
+      }
+    }
+  ]
+}

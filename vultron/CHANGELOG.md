@@ -10,6 +10,9 @@
 - **Testy i narzędzia:** golden master eduVULCAN i API mobilnego, zamrożenie ścieżki GPE, test startu i zatrzymania z atrapą HA (dodatek, Docker, GPE), test pętli cykli (odrzucone hasło, backoff), testy odporności na złe odpowiedzi API i kalendarza HA, `scripts/ci-local.sh` (wszystkie kontrole jak w CI).
 - Zawiera też wszystkie zmiany z 8.1.6–8.1.11 (niżej).
 
+## **8.2.2 - Ohnosecond** — 2026-12-14
+- **GPE: duże listy ocen trafiają do HA** — sensor ocen okresu, który przekraczał limit atrybutów HA, był pomijany z błędem w `sensor.vultron_gdansk_status`. Teraz jest dzielony na części (`…_page_N`, `page_entities` w sensorze okresu); karta ocen i karta dzienna łączą je same. Automatyzacje czytające `lista_przedmiotow` wprost: patrz GDANSK.pl.md. (#119, Marek Baczyński)
+- **GPE: opcjonalna treść wiadomości** — `gdansk_message_bodies: true` pobiera podczas synchronizacji brakujące treści (od najnowszych, przerwa 1–10 s, `gdansk_message_fetch_limit` na ucznia, domyślnie 10) do lokalnej bazy na `gdansk_message_max_age_days` (domyślnie 30). Karta wiadomości pokazuje zapisaną treść jako tekst. Przed włączeniem wyklucz `sensor.vultron_gdansk_wiadomosc_otwarta` z recordera. Domyślnie wyłączone. (#120, Marek Baczyński)
 ## **8.2.1 - Ohnosecond** — 2026-12-12
 - **Nazwa kodowa** — 8.2.0 dostała omyłkowo nazwę Smoot, zajętą już przez 6.1. Od 8.2.1 nazwa to Ohnosecond. Kod bez zmian.
 

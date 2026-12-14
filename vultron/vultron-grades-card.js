@@ -6,6 +6,7 @@ class VultronGradesCard extends HTMLElement {
     this._periodMode = null; // null oznacza auto-wykrywanie z encji
     this._listeners = [];    // do czyszczenia w disconnectedCallback
     this._cachedState = null;
+    this._cachedPages = [];
     this._cachedSortMode = null;
     this._cachedPeriodMode = null;
   }
@@ -71,15 +72,19 @@ class VultronGradesCard extends HTMLElement {
       targetEntity = baseEntity.replace(suffix, newSuffix);
     }
 
-    const state = hass.states[targetEntity];
+    let state = hass.states[targetEntity];
+    const pages = (state?.attributes.page_entities || []).map(id => hass.states[id]);
 
     if (
       this._cachedState === state &&
+      this._cachedPages.length === pages.length &&
+      this._cachedPages.every((page, i) => page === pages[i]) &&
       this._cachedSortMode === this._sortMode &&
       this._cachedPeriodMode === this._periodMode
     ) return;
 
     this._cachedState = state;
+    this._cachedPages = pages;
     this._cachedSortMode = this._sortMode;
     this._cachedPeriodMode = this._periodMode;
 
@@ -170,6 +175,20 @@ class VultronGradesCard extends HTMLElement {
     }
 
     this.renderHeader(state);
+    if (pages.length) {
+      const subjects = new Map();
+      const descriptions = [];
+      for (const page of pages) {
+        if (page?.attributes?.parent_entity !== targetEntity) continue;
+        for (const { subject_index, ...subject } of page.attributes.lista_przedmiotow || []) {
+          if (!subjects.has(subject_index)) subjects.set(subject_index, { ...subject, oceny: [] });
+          subjects.get(subject_index).oceny.push(...subject.oceny);
+        }
+        descriptions.push(...(page.attributes.oceny_opisowe || []));
+      }
+      state = { ...state, attributes: { ...state.attributes,
+        lista_przedmiotow: [...subjects.values()], oceny_opisowe: descriptions } };
+    }
     if (this._sortMode === 'subject') this.renderBySubject(state);
     else if (this._sortMode === 'final') this.renderFinal(state);
     else this.renderByDate(state);
