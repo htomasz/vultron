@@ -5527,7 +5527,7 @@ async def _run_size_monitor(ha: httpx.AsyncClient) -> None:
 
 async def gdansk_main_loop() -> None:
     """GPE uses a different login and MVC API; keep eduVULCAN unchanged."""
-    from gdansk import AuthenticationError, GdanskError, authenticate, snapshot
+    from gdansk import ATTRIBUTE_LIMIT, AuthenticationError, GdanskError, attribute_size, authenticate, snapshot
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
@@ -5562,8 +5562,7 @@ async def gdansk_main_loop() -> None:
                             break
                         # Never silently truncate a description or send attributes
                         # which HA will discard. Report the affected entity instead.
-                        attrs_size = len(json.dumps(reading.attrs, ensure_ascii=False).encode("utf-8"))
-                        if attrs_size > 15000:
+                        if attribute_size(reading.attrs) > ATTRIBUTE_LIMIT:
                             errors.append(reading.entity + ": atrybuty przekraczają limit HA")
                             continue
                         await publish_sensor(ha, reading.entity, reading.state, reading.name, reading.attrs)
