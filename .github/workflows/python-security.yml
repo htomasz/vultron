@@ -28,13 +28,10 @@ jobs:
         run: pip install --require-hashes -r .github/requirements/python-security.txt
 
       - name: Run Bandit (Security Linter)
-        # Dodaliśmy --skip B301, aby zignorować ostrzeżenia o pickle
-        run: bandit -r . -ll -ii --skip B301
+        run: bandit -r . -ll -ii
       - name: Run Ruff (Fast Linter)
-        # Ignorujemy:
-        # S301 (Pickle), S113 (requests timeout)
         # S110/S112 (ciche except: pass/continue) NIE są ignorowane - błąd trzeba zalogować.
-        run: ruff check . --select S --extend-ignore S301,S113
+        run: ruff check . --select S
 
       # F (pyflakes) i E9 (błędy składni): niezdefiniowane nazwy, nieużywane importy itp.
       - name: Ruff - poprawność kodu

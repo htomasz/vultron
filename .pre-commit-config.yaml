@@ -12,7 +12,7 @@ repos:
     rev: v0.17.0
     hooks:
       - id: ruff-check
-        args: [--select, S, --extend-ignore, "S301,S113", --fix]
+        args: [--select, S, --fix]
       - id: ruff-check
         name: ruff (poprawność)
         args: [--select, "F,E9"]
