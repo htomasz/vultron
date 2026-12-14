@@ -1,5 +1,5 @@
 # 🧩 Changelog
-## **8.2.4 - Ohnosecond** — RRRR-MM-DD
+## **8.2.4 - Ohnosecond** — 2026-12-14
 - **GPE: powiadomienia o nowych ocenach przy liście w częściach** — od 8.2.2 duża lista ocen jest dzielona na części, a sensor okresu ma pusty `lista_przedmiotow`, więc automatyzacje ocen milczały. Sensor okresu ma teraz `nowe_oceny` (oceny od poprzedniego cyklu), a blueprint, automatyzacja HA i przepływ Node-RED z `automation/` z niego korzystają. **Zaimportuj blueprint ponownie** (HA nie aktualizuje blueprintów sam) albo podmień automatyzację/przepływ.
 - **Automatyzacje ocen: bez lawiny powiadomień po zmniejszeniu listy** — gdy lista GPE wracała z części do jednej encji, wszystkie oceny były zgłaszane jako nowe. Teraz pełna lista staje się nową bazą.
 ## **8.2.3 - Ohnosecond** — 2026-12-14
