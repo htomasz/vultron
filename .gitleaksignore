@@ -1,0 +1,4 @@
+# Fałszywe alarmy w historii (nie da się ich poprawić bez przepisywania historii).
+# Sztuczny body_id "0123456789abcdef" w teście z #120; poprawione w następnym commicie.
+cd2c80cfed634c1a3f1cd391e257e2c9cd55b424:tests/test_gdansk.py:generic-api-key:271
+da963340bc9d05e3df36f5ea23582ef8689f594c:tests/test_gdansk.py:generic-api-key:308
