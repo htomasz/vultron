@@ -31,6 +31,15 @@ to account for this difference. The lucky number and per-subject attendance
 statistics are not implemented. Missing month, semester and annual values
 display a dash in the statistics card.
 
+A grade sensor whose attributes would exceed HA's limit is split into parts:
+`sensor.vultron_oceny_<pupil>_p<N>_page_<M>`. The parts carry
+`parent_entity`, and the period sensor keeps its state and lists them in
+`page_entities`, with empty `lista_przedmiotow` and `oceny_opisowe`. The grades
+and daily cards merge the parts automatically. Automations reading
+`lista_przedmiotow` directly must also read the sensors listed in
+`page_entities`. Parts left over after a list shrinks are no longer listed and
+are ignored.
+
 The messages card combines the root sensor's `wiadomosci` with sensors listed
 in its `page_entities`, keeping large mailboxes below HA's attribute limit.
 Its `limit` option still applies after sorting all pages. By default, headers

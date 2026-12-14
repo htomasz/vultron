@@ -34,6 +34,14 @@ ocenach trzeba dostosować do tej różnicy. Szczęśliwy numerek i statystyki
 frekwencji według przedmiotów nie są zaimplementowane. Brakujące wartości
 miesięczne, semestralne i roczne są w karcie statystyk wyświetlane jako myślnik.
 
+Sensor ocen, którego atrybuty przekroczyłyby limit HA, jest dzielony na części:
+`sensor.vultron_oceny_<uczeń>_p<N>_page_<M>`. Części mają `parent_entity`, a
+sensor okresu zachowuje stan i wymienia je w `page_entities`, z pustymi
+`lista_przedmiotow` i `oceny_opisowe`. Karta ocen i karta dzienna łączą części
+same. Automatyzacje czytające `lista_przedmiotow` bezpośrednio muszą odczytać też
+sensory z `page_entities`. Części, które zostały po zmniejszeniu listy, nie są
+już wymienione i są pomijane.
+
 Karta wiadomości łączy `wiadomosci` z sensora głównego z sensorami wymienionymi
 w jego `page_entities`, dzięki czemu duże skrzynki mieszczą się w limicie
 atrybutów HA. Opcja `limit` nadal obowiązuje po posortowaniu wszystkich stron.
