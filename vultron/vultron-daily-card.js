@@ -165,14 +165,19 @@ class VultronDailyCard extends HTMLElement {
     }
     const prefix = `sensor.vultron_oceny_${s}_p`;
     for (const id of Object.keys(hass.states).sort()) {
-      if (id.startsWith(prefix) && /^\d+$/.test(id.slice(prefix.length))) out.push([id, 'oceny']);
+      if (!id.startsWith(prefix) || !/^\d+$/.test(id.slice(prefix.length))) continue;
+      out.push([id, 'oceny']);
+      for (const page of hass.states[id].attributes?.page_entities || []) {
+        if (hass.states[page]?.attributes?.parent_entity === id) out.push([page, 'oceny']);
+      }
     }
     return out;
   }
 
   // Historia encji jednego typu (każda od najstarszego stanu) -> nowe elementy
-  // z czasem pojawienia się. Pierwszy stan z danymi każdej encji to punkt
-  // odniesienia, nie nowość. Stany bez atrybutów (unavailable po restarcie HA)
+  // z czasem pojawienia się. Pierwszy stan z danymi wyznacza punkt odniesienia.
+  // Część ocen dodana po encji okresu korzysta z jej punktu odniesienia.
+  // Stany bez atrybutów (unavailable po restarcie HA)
   // pomijamy; "widziane" są wspólne i się kumulują, więc element, który zniknął
   // (przycięta lista) albo przeszedł do innej części skrzynki, nie jest nowy.
   // Szczegóły z najnowszego stanu, w którym element jest (np. poprawiony opis).
@@ -183,9 +188,24 @@ class VultronDailyCard extends HTMLElement {
     const ostatnie = new Map();
     const nowe = new Map();
     const reszta = [];
-    for (const stany of strumienie) {
-      const zDanymi = (stany || []).filter(dane);
-      for (const [klucz, el] of wyciag(zDanymi[0]?.a || {})) {
+    const historia = strumienie.map(stany => (stany || []).filter(dane));
+    const poczatkiOkresow = new Map();
+    if (typ === 'oceny') {
+      for (const [pierwszy] of historia) {
+        const a = pierwszy?.a;
+        if (a?.student_slug && a.period_number != null) {
+          poczatkiOkresow.set(`sensor.vultron_oceny_${a.student_slug}_p${a.period_number}`, Number(pierwszy.lu));
+        }
+      }
+    }
+    for (const zDanymi of historia) {
+      const pierwszy = zDanymi[0];
+      const poczatek = poczatkiOkresow.get(pierwszy?.a.parent_entity);
+      if (poczatek !== undefined && Number(pierwszy.lu) > poczatek) {
+        reszta.push(...zDanymi);
+        continue;
+      }
+      for (const [klucz, el] of wyciag(pierwszy?.a || {})) {
         widziane.add(klucz);
         ostatnie.set(klucz, el);
       }
@@ -208,7 +228,7 @@ class VultronDailyCard extends HTMLElement {
     if (!this._body) this._init();
     this._sprawdzOdpowiedz(hass);
     const encje = this._encje(hass);
-    const podpis = `${this._dni}|` + encje.map(([id]) => hass.states[id].last_updated).join('|');
+    const podpis = `${this._dni}|` + encje.map(([id]) => `${id}:${hass.states[id].last_updated}`).join('|');
     if (podpis !== this._podpis && !this._wTrakcie) {
       this._podpis = podpis;
       this._pobierz(hass, encje);
@@ -223,7 +243,7 @@ class VultronDailyCard extends HTMLElement {
     od.setDate(od.getDate() - (this._dni - 1));
     this._wTrakcie = true;
     try {
-      const wynik = await hass.callWS({
+      const zapytanie = {
         type: 'history/history_during_period',
         start_time: od.toISOString(),
         entity_ids: encje.map(([id]) => id),
@@ -231,14 +251,33 @@ class VultronDailyCard extends HTMLElement {
         significant_changes_only: false,
         minimal_response: false,
         no_attributes: false,
-      });
+      };
+      const wynik = await hass.callWS(zapytanie) || {};
+      const brakujace = new Set();
+      const aktualne = new Set(zapytanie.entity_ids);
+      // Dawne części są potrzebne do porównania ocen po zmniejszeniu listy.
+      for (const [id, typ] of encje) {
+        if (typ !== 'oceny' || !/_p\d+$/.test(id)) continue;
+        const prefix = id + '_page_';
+        for (const stan of wynik[id] || []) {
+          for (const page of stan.a?.page_entities || []) {
+            if (page.startsWith(prefix) && /^\d+$/.test(page.slice(prefix.length)) && !aktualne.has(page)) {
+              brakujace.add(page);
+            }
+          }
+        }
+      }
+      const stareCzesci = brakujace.size
+        ? await hass.callWS({ ...zapytanie, entity_ids: [...brakujace] }) || {}
+        : {};
       const wgTypu = {};
-      for (const [id, typ] of encje) (wgTypu[typ] ||= []).push((wynik || {})[id] || []);
+      for (const [id, typ] of encje) (wgTypu[typ] ||= []).push(wynik[id] || []);
+      for (const id of brakujace) (wgTypu.oceny ||= []).push(stareCzesci[id] || []);
       this._zdarzenia = Object.entries(wgTypu)
         .flatMap(([typ, strumienie]) => VultronDailyCard.nowosci(typ, ...strumienie))
         .filter((z) => z.ts >= od.getTime());
       // Encja bez historii: zwykle wykluczona z recordera (sekcja Prywatność w README).
-      this._bezHistorii = encje.filter(([id]) => !(wynik || {})[id]?.length).map(([, typ]) => typ);
+      this._bezHistorii = encje.filter(([id]) => !wynik[id]?.length).map(([, typ]) => typ);
       this._blad = '';
     } catch {
       // Bez treści błędu (może zawierać szczegóły instalacji).
