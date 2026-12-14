@@ -37,11 +37,20 @@ miesięczne, semestralne i roczne są w karcie statystyk wyświetlane jako myśl
 Karta wiadomości łączy `wiadomosci` z sensora głównego z sensorami wymienionymi
 w jego `page_entities`, dzięki czemu duże skrzynki mieszczą się w limicie
 atrybutów HA. Opcja `limit` nadal obowiązuje po posortowaniu wszystkich stron.
-Nagłówki prowadzą do skrzynki odbiorczej GPE w przeglądarce, gdzie można
-wiadomości czytać i na nie odpowiadać. Dostawca nie pobiera treści wiadomości,
-nie oznacza ich jako przeczytanych, nie wysyła wiadomości ani nie usprawiedliwia
-nieobecności. Treści wiadomości eduVULCAN nadal otwierają się w lokalnym
-podglądzie.
+Domyślnie nagłówki prowadzą do skrzynki odbiorczej GPE w przeglądarce. Aby
+włączyć podgląd tekstu w tej samej karcie, najpierw dodaj
+`sensor.vultron_gdansk_wiadomosc_otwarta` do `recorder.exclude.entities` w
+Home Assistant, a potem ustaw `gdansk_message_bodies: true` w opcjach Vultrona.
+Vultron pobiera brakujące treści podczas synchronizacji, od najnowszych, i
+zapisuje je w lokalnej bazie SQLite, z losową przerwą od 1 do 10 sekund między
+żądaniami treści. W `options.json` lub opcjach dodatku
+`gdansk_message_fetch_limit` określa liczbę prób na ucznia w jednym cyklu
+(domyślnie 10, maksymalnie 20), a `gdansk_message_max_age_days` określa okno
+pobierania i przechowywania treści (domyślnie 30 dni). Kliknięcie pokazuje
+zapisaną treść, chwilowo dostępną w stanie HA dla użytkowników z dostępem do
+encji. Wiadomości bez zapisanej treści prowadzą do skrzynki GPE. Pobieranie
+treści jest domyślnie wyłączone i nie zmienia statusu odczytu w portalu. Załączniki
+i odpowiedzi są dostępne w skrzynce GPE.
 
 Automatyzacje czytające `wiadomosci` bezpośrednio widzą tylko pierwszą stronę.
 Przy dużych skrzynkach dodaj `page_entities`, aby objąć wszystkie nagłówki.

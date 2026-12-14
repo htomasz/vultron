@@ -23,7 +23,7 @@ import sys
 import threading
 import time
 import httpx
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 from urllib.parse import urlsplit
 from selenium import webdriver
@@ -661,6 +661,11 @@ async def restore_entities_from_cache(ha: httpx.AsyncClient) -> None:
         cur = conn.cursor()
         cur.execute("SELECT entity_id, state, attributes_json FROM ha_cache")
         rows = cur.fetchall()
+        cached_mail = set()
+        if CONFIG.get("provider") == "gdansk" and CONFIG.get("gdansk_message_bodies") is True:
+            cutoff = GdanskBodyCache(CONFIG).cutoff(date.today())
+            cached_mail = {body_id for (body_id,) in cur.execute(
+                "SELECT body_id FROM gdansk_message_cache WHERE data>=?", (cutoff,))}
         conn.close()
         conn = None
 
@@ -668,6 +673,10 @@ async def restore_entities_from_cache(ha: httpx.AsyncClient) -> None:
         for entity_id, state, attrs_json in rows:
             try:
                 attrs = json.loads(attrs_json)
+                if attrs.get("provider") == "gdansk":
+                    for message in attrs.get("wiadomosci") or []:
+                        if message.get("body_id") not in cached_mail:
+                            message.pop("body_id", None)
                 h = _payload_hash(state, {k: v for k, v in attrs.items() if k != "last_update"})
 
                 res = await ha.post(
@@ -960,6 +969,8 @@ _DB_DDL =[
     """CREATE TABLE IF NOT EXISTS messages (
         key TEXT PRIMARY KEY, student_slug TEXT, data TEXT,
         nadawca TEXT, temat TEXT, tresc TEXT, przeczytana INTEGER)""",
+    """CREATE TABLE IF NOT EXISTS gdansk_message_cache (
+        body_id TEXT PRIMARY KEY, data TEXT NOT NULL, tresc TEXT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS ha_cache (
         entity_id TEXT PRIMARY KEY, state TEXT, attributes_json TEXT)""",
     """CREATE TABLE IF NOT EXISTS frequency_stats (
@@ -1181,7 +1192,7 @@ def _lovelace_cards(value: object, available: list[str]) -> set[str] | None:
 
 
 def _resource_plan(raw: list[dict], cards: list[str], selected: set[str] | None,
-                   version: str) -> list[tuple[str, str, dict]]:
+                   version: str, card_versions: dict[str, str] | None = None) -> list[tuple[str, str, dict]]:
     """Zmiany zasobów Lovelace: (akcja, karta, pola wiadomości WS).
 
     selected None -> wszystkie karty, jak dawniej. Z listą: rejestrujemy tylko
@@ -1191,7 +1202,7 @@ def _resource_plan(raw: list[dict], cards: list[str], selected: set[str] | None,
     plan: list[tuple[str, str, dict]] = []
     for card in sorted(cards):
         base = f"/local/vultron/{card}"
-        versioned = f"{base}?v={version}"
+        versioned = f"{base}?v={(card_versions or {}).get(card, version)}"
         if selected is not None and card not in selected:
             if base in existing:
                 plan.append(("delete", card, {"resource_id": existing[base][0]}))
@@ -1205,7 +1216,7 @@ def _resource_plan(raw: list[dict], cards: list[str], selected: set[str] | None,
     return plan
 
 
-def run_setup_ui() -> None:
+def run_setup_ui(*, gdansk: bool = False) -> None:
     log = logging.getLogger("UI-SETUP")
     version = get_addon_version()
     ws = None
@@ -1243,8 +1254,15 @@ def run_setup_ui() -> None:
         src_dir = "/app" if os.path.exists("/app") else "."
         cards   =[f for f in os.listdir(src_dir) if f.startswith("vultron-") and f.endswith(".js")]
         selected = _lovelace_cards(CONFIG.get("lovelace_cards"), cards)
+        card_versions = {}
+        if gdansk:
+            name = "vultron-messages-card.js"
+            if name in cards:
+                with open(os.path.join(src_dir, name), "rb") as resource:
+                    digest = hashlib.file_digest(resource, "sha256").hexdigest()[:12]
+                card_versions[name] = f"{version}-{digest}"
         for msg_id, (action, card, payload) in enumerate(
-                _resource_plan(raw, cards, selected, version), start=2):
+                _resource_plan(raw, cards, selected, version, card_versions), start=2):
             if action == "update":
                 log.info("Aktualizacja: %s → v%s", card, version)
                 ws.send(json.dumps({"id": msg_id, "type": "lovelace/resources/update", **payload}))
@@ -5238,7 +5256,7 @@ def _zadanie_from_event(msg: dict) -> str | None:
 _kanal_stop = threading.Event()
 
 
-def _kanal_loop() -> None:
+def _kanal_loop(handler) -> None:
     """Wątek nasłuchu żądań kart; po zerwaniu połączenia (restart HA) wraca
     z rosnącą przerwą."""
     from websocket import WebSocketTimeoutException
@@ -5266,7 +5284,7 @@ def _kanal_loop() -> None:
                 value = _zadanie_from_event(msg)
                 if value is not None:
                     try:
-                        handle_zadanie(value)
+                        handler(value)
                     except Exception as e:
                         logger.warning("[KANAŁ] błąd obsługi żądania: %s", type(e).__name__)
         except Exception as e:
@@ -5284,8 +5302,168 @@ def _kanal_loop() -> None:
         delay = min(delay * 2, 300)
 
 
-def start_message_channel() -> None:
-    threading.Thread(target=_kanal_loop, name="kanal-wiadomosci", daemon=True).start()
+def start_message_channel(handler=handle_zadanie) -> None:
+    threading.Thread(target=_kanal_loop, args=(handler,), name="kanal-wiadomosci", daemon=True).start()
+
+
+GPE_OTWARTA_ENTITY = "sensor.vultron_gdansk_wiadomosc_otwarta"
+
+
+class GdanskBodyFetch:
+    def __init__(self, deadline, stopped):
+        self.deadline = deadline
+        self.stopped = stopped
+        self.next_request = 0
+        self.rate_limited = False
+
+    def __call__(self, client, module, key):
+        from gdansk import message_body
+
+        now = time.monotonic()
+        if self.rate_limited or self.stopped() or max(now, self.next_request) >= self.deadline:
+            return None
+        if now < self.next_request:
+            time.sleep(self.next_request - now)
+        if self.stopped() or time.monotonic() >= self.deadline:
+            return None
+        try:
+            return message_body(client, module, key)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 429:
+                self.rate_limited = True
+            raise
+        finally:
+            self.next_request = time.monotonic() + 1 + secrets.randbelow(10)
+
+
+class GdanskBodyCache:
+    def __init__(self, config):
+        limit = config.get("gdansk_message_fetch_limit")
+        age = config.get("gdansk_message_max_age_days")
+        self.limit = min(limit, 20) if type(limit) is int and limit > 0 else 10
+        self.age = age if type(age) is int and age > 0 else 30
+
+    def cutoff(self, today):
+        return date.fromordinal(max(1, today.toordinal() - self.age)).isoformat()
+
+    def prune(self, today):
+        with contextlib.closing(db_connect()) as conn, conn:
+            conn.execute("DELETE FROM gdansk_message_cache WHERE data < ?", (self.cutoff(today),))
+
+    def body(self, body_id, today):
+        with contextlib.closing(db_connect()) as conn:
+            row = conn.execute(
+                "SELECT tresc FROM gdansk_message_cache WHERE body_id=? AND data>=?",
+                (body_id, self.cutoff(today)),
+            ).fetchone()
+        return row[0] if row is not None else None
+
+    def backfill(self, client, module, slug, rows, today, errors, fetch):
+        from gdansk import AuthenticationError, GdanskError, clock_time, iso_day
+
+        cutoff = self.cutoff(today)
+        candidates = {}
+        for row in rows:
+            key = row.get("apiGlobalKey")
+            if not isinstance(key, str) or not key or key in candidates:
+                continue
+            stamp = row.get("data")
+            try:
+                day = date.fromisoformat(iso_day(stamp)).isoformat()
+            except ValueError:
+                continue
+            if cutoff <= day <= today.isoformat():
+                body_id = message_id(f"{slug}\0{key}")
+                candidates[key] = (body_id, day, clock_time(stamp), str(stamp))
+
+        with contextlib.closing(db_connect()) as conn:
+            known = {body_id for (body_id,) in conn.execute(
+                "SELECT body_id FROM gdansk_message_cache WHERE data>=?", (cutoff,))}
+
+        pending = sorted(((key, entry) for key, entry in candidates.items() if entry[0] not in known),
+                         key=lambda item: item[1][1:], reverse=True)
+        fetched = []
+        for key, (body_id, day, _, _) in pending[:self.limit]:
+            try:
+                text = fetch(client, module, key)
+            except (AuthenticationError, httpx.HTTPError):
+                errors.append("Wiadomości: przerwano pobieranie treści GPE")
+                break
+            except GdanskError:
+                errors.append("Wiadomości: nie pobrano treści wiadomości GPE")
+                continue
+            if text is None:
+                break
+            fetched.append((body_id, day, text))
+
+        if fetched:
+            with contextlib.closing(db_connect()) as conn, conn:
+                conn.executemany("INSERT OR REPLACE INTO gdansk_message_cache VALUES (?, ?, ?)", fetched)
+            known.update(body_id for body_id, _, _ in fetched)
+
+        return {key: entry[0] for key, entry in candidates.items() if entry[0] in known}
+
+
+class GdanskMessageChannel:
+    def __init__(self, cache):
+        self.cache = cache
+        self._lock = threading.Lock()
+        self._expiry = None
+
+    def _delete_response(self):
+        try:
+            response = httpx.delete(f"{HA_URL}/states/{GPE_OTWARTA_ENTITY}", headers=HA_HEADERS, timeout=5)
+            if response.status_code in (200, 404):
+                return True
+            logger.warning("[GPE] Nie udało się usunąć podglądu wiadomości (HTTP %d).", response.status_code)
+        except httpx.HTTPError as exc:
+            logger.warning("[GPE] Nie udało się usunąć podglądu wiadomości (%s).", type(exc).__name__)
+        return False
+
+    def _schedule_expiry(self, delay):
+        if self._expiry is not None:
+            self._expiry.cancel()
+        self._expiry = threading.Timer(delay, self._expire)
+        self._expiry.daemon = True
+        self._expiry.start()
+
+    def clear(self):
+        with self._lock:
+            if self._expiry is not None:
+                self._expiry.cancel()
+                self._expiry = None
+            if not self._delete_response() and not _kanal_stop.is_set():
+                self._schedule_expiry(10)
+
+    def _expire(self):
+        with self._lock:
+            if self._expiry is threading.current_thread():
+                self._expiry = None
+                if not self._delete_response() and not _kanal_stop.is_set():
+                    self._schedule_expiry(10)
+
+    def handle(self, value):
+        request = parse_zadanie(value)
+        if request is None or request[0] != "otworz":
+            return
+        _, body_id, nonce, _ = request
+        attrs = {"nonce": nonce, "id": body_id}
+        text = self.cache.body(body_id, date.today())
+        if text is None:
+            attrs["blad"] = True
+        else:
+            attrs["tresc"] = text
+        with self._lock:
+            if _kanal_stop.is_set():
+                return
+            # Odpowiedź jest krótkotrwała i nie trafia do bazy ani do cache Vultrona.
+            try:
+                response = httpx.post(f"{HA_URL}/states/{GPE_OTWARTA_ENTITY}", headers=HA_HEADERS,
+                                      json={"state": body_id, "attributes": attrs}, timeout=5)
+                response.raise_for_status()
+            finally:
+                # HA mógł zapisać treść także wtedy, gdy odpowiedź nie dotarła.
+                self._schedule_expiry(10)
 
 
 # ────────────────────────────────────────────────
@@ -5537,10 +5715,17 @@ async def gdansk_main_loop() -> None:
     _log_timezone_info()
     copy_resources()
     await wait_for_ha_api()
-    run_setup_ui()
+    run_setup_ui(gdansk=True)
     conn = db_connect()
     db_init(conn)
     conn.close()
+    body_cache = GdanskBodyCache(CONFIG)
+    await asyncio.to_thread(body_cache.prune, date.today())
+    message_channel = GdanskMessageChannel(body_cache)
+    await asyncio.to_thread(message_channel.clear)
+    bodies_enabled = CONFIG.get("gdansk_message_bodies") is True
+    if bodies_enabled:
+        start_message_channel(message_channel.handle)
     failures = 0
     auth_errors = 0   # Docker: odrzucone logowania z rzędu (LOGIN_REJECTED_STOP_AFTER)
     logger.info("Uruchamianie Vultron: GPE Gdańsk (odczyt UONET+)")
@@ -5553,9 +5738,21 @@ async def gdansk_main_loop() -> None:
             else:
                 try:
                     def collect():
+                        today = date.today()
+                        # Szczegóły wiadomości korzystają z tego samego limitu czasu cyklu.
+                        fetch_body = GdanskBodyFetch(time.monotonic() + 540, stop.is_set)
+                        body_errors = []
+                        body_cache.prune(today)
                         modules, messages = authenticate(CONFIG, _get_driver, _hard_kill_service)
-                        return snapshot(modules, messages, CONFIG)
-                    readings, errors = await asyncio.wait_for(_in_source("WWW", asyncio.to_thread(collect)), timeout=600)
+
+                        def cached_bodies(client, module, slug, rows):
+                            return body_cache.backfill(client, module, slug, rows, today, body_errors, fetch_body)
+
+                        readings, errors = snapshot(modules, messages, CONFIG, today=today,
+                                                   cached_bodies=cached_bodies if bodies_enabled else None)
+                        return readings, errors + body_errors
+                    readings, errors = await asyncio.wait_for(
+                        _in_source("WWW", asyncio.to_thread(collect)), timeout=600)
                     published = 0
                     for reading in readings:
                         if stop.is_set():
@@ -5618,6 +5815,8 @@ async def gdansk_main_loop() -> None:
                     pass
                 if (elapsed + 10) % 60 == 0:
                     await check_and_restore(ha)
+    _kanal_stop.set()
+    await asyncio.to_thread(message_channel.clear)
     logger.info("Vultron Gdańsk zatrzymany")
 
 

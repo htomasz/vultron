@@ -33,10 +33,20 @@ display a dash in the statistics card.
 
 The messages card combines the root sensor's `wiadomosci` with sensors listed
 in its `page_entities`, keeping large mailboxes below HA's attribute limit.
-Its `limit` option still applies after sorting all pages. Headers link to the
-GPE web inbox for reading and replying. The provider neither fetches bodies
-nor marks messages as read, and it does not send messages or excuse absences.
-Existing eduVULCAN message bodies continue to open in the local preview.
+Its `limit` option still applies after sorting all pages. By default, headers
+link to the GPE web inbox. To preview message text in the same card, first add
+`sensor.vultron_gdansk_wiadomosc_otwarta` to Home Assistant's
+`recorder.exclude.entities`, then enable `gdansk_message_bodies: true` in
+Vultron's options. During synchronization, Vultron downloads missing bodies
+newest first into its local SQLite database, with a random 1–10 second pause
+between body requests. In `options.json` or the add-on
+options, `gdansk_message_fetch_limit` defaults to 10 attempts per pupil per sync
+(maximum 20), and `gdansk_message_max_age_days` defaults to 30. The same window
+controls expiry of cached bodies. The card opens a cached body on click and
+temporarily exposes it as a state to users with access to that entity. Messages
+without a cached body still open the GPE inbox. Body fetching is off by default
+and leaves the portal read status unchanged. Use the inbox for attachments and
+replies.
 
 Automations reading `wiadomosci` directly see only the first page. When using
 large mailboxes, include `page_entities` to cover all headers. Extra pages

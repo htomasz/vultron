@@ -119,7 +119,7 @@ class VultronMessagesCard extends HTMLElement {
     }));
   }
 
-  _requestBody(id) {
+  _requestBody(id, gdansk = false) {
     const body = this.querySelector('#m-body');
     if (this._pending) clearTimeout(this._pending.timer);
     this._pending = null;
@@ -134,7 +134,7 @@ class VultronMessagesCard extends HTMLElement {
       this._pending = null;
       body.innerText = 'Vultron nie odpowiada. Spróbuj za chwilę.';
     }, 5000);
-    this._pending = { nonce, timer };
+    this._pending = { id, nonce, timer, gdansk };
     this._sendRequest(`otworz:${id}:${nonce}`).catch(() => {
       if (this._pending?.nonce !== nonce) return;
       clearTimeout(timer);
@@ -145,12 +145,16 @@ class VultronMessagesCard extends HTMLElement {
 
   _checkResponse(hass) {
     const p = this._pending;
-    const a = hass.states['sensor.vultron_wiadomosc_otwarta']?.attributes;
-    if (!p || !a || a.nonce !== p.nonce) return;
+    if (!p) return;
+    const entity = p.gdansk ? 'sensor.vultron_gdansk_wiadomosc_otwarta' : 'sensor.vultron_wiadomosc_otwarta';
+    const a = hass.states[entity]?.attributes;
+    if (!a || a.nonce !== p.nonce || (p.gdansk && a.id !== p.id)) return;
     clearTimeout(p.timer);
     this._pending = null;
     const body = this.querySelector('#m-body');
-    if (a.tresc) body.innerHTML = this._sanitizeHTML(a.tresc);
+    if (p.gdansk) {
+      body.textContent = a.tresc || (a.blad ? 'Treść tej wiadomości nie jest już dostępna w pamięci Vultrona.' : '(brak treści)');
+    } else if (a.tresc) body.innerHTML = this._sanitizeHTML(a.tresc);
     else body.innerText = a.blad ? 'Nie ma tej wiadomości w bazie Vultrona.' : '(brak treści)';
   }
 
@@ -261,6 +265,7 @@ class VultronMessagesCard extends HTMLElement {
               <div id="m-body" class="msg-modal-body"></div>
               <div style="margin-top: 20px; text-align: center;">
                 <ha-button appearance="plain" id="btn-status" style="display: none;"></ha-button>
+                  <ha-button appearance="plain" id="btn-inbox" style="display: none;">Otwórz skrzynkę GPE</ha-button>
                 <ha-button id="btn-close">Zamknij</ha-button>
               </div>
             </div>
@@ -278,6 +283,8 @@ class VultronMessagesCard extends HTMLElement {
           e.target.closest('#modal-close') ||
           e.target.closest('#btn-close')
         ) {
+          if (this._pending) clearTimeout(this._pending.timer);
+          this._pending = null;
           overlay.style.display = 'none';
         }
       });
@@ -353,7 +360,7 @@ class VultronMessagesCard extends HTMLElement {
       item.onclick = () => {
         // Providers exposing headers only can link to their web inbox.
         // Keep the existing body preview for eduVULCAN messages.
-        if (!msg.tresc && msg.url) {
+        if (!msg.tresc && !msg.body_id && msg.url) {
           try {
             const url = new URL(msg.url);
             if (url.protocol === 'https:' && !url.username && !url.password) {
@@ -377,8 +384,17 @@ class VultronMessagesCard extends HTMLElement {
         // Odpowiedź na żądanie z poprzednio otwartej wiadomości już nie pasuje.
         if (this._pending) clearTimeout(this._pending.timer);
         this._pending = null;
+        const body = this.querySelector('#m-body');
+        body.style.whiteSpace = msg.body_id ? 'pre-wrap' : '';
+        const inbox = this.querySelector('#btn-inbox');
+        inbox.style.display = msg.body_id ? '' : 'none';
+        inbox.onclick = msg.body_id ? () => window.open(
+          'https://uonetplus-wiadomosciplus.edu.gdansk.pl/gdansk/App/odebrane', '_blank', 'noopener,noreferrer'
+        ) : null;
         if (msg.tresc) {
-          this.querySelector('#m-body').innerHTML = this._sanitizeHTML(msg.tresc);
+          body.innerHTML = this._sanitizeHTML(msg.tresc);
+        } else if (msg.body_id) {
+          this._requestBody(msg.body_id, true);
         } else if (msg.id) {
           this._requestBody(msg.id);
         } else {

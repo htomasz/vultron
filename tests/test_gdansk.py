@@ -286,6 +286,37 @@ def test_ambiguous_mailbox_is_not_assigned_to_wrong_child():
         gdansk.message_readings(client, module, [{"name": "Jan Kowalski", "slug": "jan_kowalski"}])
 
 
+def test_gpe_message_body_uses_read_only_details_and_keeps_raw_key_off_sensors():
+    module = gdansk.Module("https://uonetplus-wiadomosciplus.edu.gdansk.pl/gdansk/", {}, [])
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        assert request.method == "GET"
+        if request.url.path.endswith("/Skrzynki"):
+            return httpx.Response(200, json=[{"globalKey": "test-inbox", "nazwa": "Uczeń Testowy"}])
+        if request.url.path.endswith("/OdebraneSkrzynka"):
+            return httpx.Response(200, json=[{"apiGlobalKey": "test-message-key", "przeczytana": False}])
+        assert request.url.path.endswith("/WiadomoscSzczegoly")
+        assert request.url.params["apiGlobalKey"] == "test-message-key"
+        return httpx.Response(200, json={"tresc": "<p>Linia 1<br>Linia 2</p><script>Pomijamy</script>"})
+
+    def cached_bodies(client, module, slug, rows):
+        assert slug == "test"
+        key = rows[0]["apiGlobalKey"]
+        assert gdansk.message_body(client, module, key) == "Linia 1\nLinia 2"
+        return {key: "0123456789abcdef"}
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        readings = gdansk.message_readings(client, module, [{"name": "Uczeń Testowy", "slug": "test"}], cached_bodies)
+    message = readings[-1].attrs["wiadomosci"][0]
+    assert "test-message-key" not in json.dumps(message)
+    assert message["tresc"] == ""
+    assert message["przeczytana"] is False
+    assert message["body_id"] == "0123456789abcdef"
+    assert len(requests) == 3
+
+
 def test_large_mailbox_preserves_order_titles_and_unread_total_across_pages():
     messages = [{"temat": f"Wiadomość {i}: " + "Pełny tytuł łóżź " * 90,
                  "przeczytana": i % 3 == 0} for i in range(71)]
