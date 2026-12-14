@@ -1,20 +1,22 @@
 name: Build image
 
-# Buduje obraz ghcr.io/htomasz/vultron:<wersja> dla samodzielnego kontenera
-# (compose.yaml), zanim powstanie wydanie z taga. Dodatek HA z niego NIE
-# korzysta (brak image: w config.yaml) - buduje się lokalnie.
+# Buduje obraz ghcr.io/htomasz/vultron:<wersja> dla dodatku HA (image: w
+# config.yaml) i samodzielnego kontenera (compose.yaml), zanim powstanie
+# wydanie z taga.
 #
-# Kiedy buduje: push na main zmieniający vultron/, jeśli w GHCR nie ma
+# Kiedy buduje: push na main albo release/** zmieniający vultron/, jeśli w GHCR nie ma
 # jeszcze obrazu z tego kodu, a wersja z vultron/config.yaml nie jest wydana
 # z obrazem (tag X.Y.Z + obraz :X.Y.Z). Zwykłe poprawki bez podbicia wersji
 # niczego nie budują. Gałęzie robocze nie budują: :X.Y.Z nie powstaje ze
-# starszego kodu przed merge'em.
+# starszego kodu przed merge'em. Wyjątek: release/X.Y.Z - obraz musi być
+# w GHCR, zanim wersja trafi na main (sklep HA czyta config.yaml z main);
+# main to potem ten sam commit (fast-forward), więc build się nie powtarza.
 # Wydanie (release.yml) użyje obrazu zbudowanego z tego samego vultron/ co
 # tag (tag src-<hash drzewa>), a gdy go nie ma, zbuduje go samo.
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
     paths: ['vultron/**']
   workflow_dispatch:
 

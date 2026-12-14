@@ -64,15 +64,20 @@ Wersje i wydania robi opiekun, więc w PR nie zmieniaj numeru wersji.
    `**Wersja:**` w `README.md`. `release.yml` przerwie wydanie, jeśli się różnią.
    W `vultron/CHANGELOG.md` dodaj sekcję z nagłówkiem `## **X.Y.Z - Nazwa** — RRRR-MM-DD`.
    Jej treść trafia do opisu GitHub Release; bez niej opis wygeneruje GitHub.
-2. Merge do `main` i `git push`. Push z niewydaną wersją sam uruchamia **Build image**: obraz w GHCR
-   dla amd64 i aarch64 (dla samodzielnego kontenera, `compose.yaml`), podpis i skan Trivy.
-   Dodatek HA nie korzysta z tego obrazu - buduje się lokalnie z `vultron/Dockerfile`.
-3. Poczekaj, aż **Build image** na `main` skończy się na zielono (z testem startu na amd64 i arm64).
-   Dopiero wtedy tag `X.Y.Z` na `main` i `git push origin X.Y.Z`. Tag wypchnięty od razu nie psuje wydania,
-   ale obraz z wydania może wtedy ominąć test startu. **Release** czeka na CI z pushu na `main`
+2. **Najpierw obraz, potem `main`.** Dodatek HA pobiera gotowy obraz `ghcr.io/htomasz/vultron:X.Y.Z`
+   (`image:` w `config.yaml`), a sklep HA widzi nową wersję, gdy tylko `config.yaml` trafi na `main`.
+   Bez obrazu w GHCR aktualizacja kończy się błędem „unknown error” (tak padło 7.1.9). Dlatego:
+   `git push origin HEAD:release/X.Y.Z` uruchamia **Build image**: obraz dla amd64 i aarch64,
+   podpis, skan Trivy i test startu.
+3. Poczekaj, aż **Build image** na `release/X.Y.Z` skończy się na zielono. Dopiero wtedy `git push`
+   na `main` **tego samego commita** (fast-forward): Build image na `main` znajdzie gotowy obraz
+   (`src-<hash>`) i tylko powtórzy test startu. Potem tag `X.Y.Z` na `main` i `git push origin X.Y.Z`.
+   Tag wypchnięty od razu nie psuje wydania, ale obraz z wydania może wtedy ominąć test startu.
+   **Release** czeka na CI z pushu na `main`
    dla commita z taga (bez Build image) i przerywa wydanie, jeśli coś jest czerwone, anulowane albo
    tag nie wskazuje ostatniego commita pushu. Potem publikuje zip z podpisem i ustawia
    obraz `:latest` (gotowy z kroku 2 albo zbudowany na miejscu).
+4. Starych tagów obrazu w GHCR nie kasuj: przywrócenie kopii zapasowej HA pobiera obraz swojej wersji.
 
 ## Gdzie co leży
 
