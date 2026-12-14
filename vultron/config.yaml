@@ -32,3 +32,6 @@ schema:
   mobile_interval: int(10,120)?
   mobile_web_refresh: bool?
   lovelace_cards: str?
+  gdansk_message_bodies: bool?
+  gdansk_message_fetch_limit: int(1,20)?
+  gdansk_message_max_age_days: int?

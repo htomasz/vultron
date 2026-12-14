@@ -411,7 +411,18 @@ def partition_messages(messages, diary) -> list[Reading]:
     return readings
 
 
-def message_readings(client, module, diaries) -> list[Reading]:
+def message_body(client: httpx.Client, module: Module, key: str) -> str:
+    checked_url(module.base, MESSAGES_HOST)
+    response = client.get(module.base + "api/WiadomoscSzczegoly", params={"apiGlobalKey": key}, timeout=8)
+    if response.status_code == 429 or response.status_code >= 500:
+        response.raise_for_status()
+    detail = response_json(response)
+    if not isinstance(detail, dict) or not isinstance(detail.get("tresc"), str):
+        raise GdanskError("Niepoprawny format treści wiadomości")
+    return plain(detail["tresc"])
+
+
+def message_readings(client, module, diaries, cached_bodies=None) -> list[Reading]:
     checked_url(module.base, MESSAGES_HOST)
     mailboxes = response_json(client.get(module.base + "api/Skrzynki"))
     if not isinstance(mailboxes, list):
@@ -439,15 +450,22 @@ def message_readings(client, module, diaries) -> list[Reading]:
             last_id = next_id
         else:
             raise GdanskError("Skrzynka przekroczyła limit bezpiecznej liczby zapytań")
-        messages = [{"data": (row.get("data") or "").replace("T", " ")[:16],
-                     "nadawca": row.get("korespondenci") or "", "temat": row.get("temat") or "",
-                     "przeczytana": row.get("przeczytana") is True, "tresc": "",
-                     "url": "https://uonetplus-wiadomosciplus.edu.gdansk.pl/gdansk/App/odebrane"} for row in rows]
+        body_ids = cached_bodies(client, module, diary["slug"], rows) if cached_bodies is not None else {}
+        messages = []
+        for row in rows:
+            message = {"data": (row.get("data") or "").replace("T", " ")[:16],
+                       "nadawca": row.get("korespondenci") or "", "temat": row.get("temat") or "",
+                       "przeczytana": row.get("przeczytana") is True, "tresc": "",
+                       "url": "https://uonetplus-wiadomosciplus.edu.gdansk.pl/gdansk/App/odebrane"}
+            key = row.get("apiGlobalKey")
+            if isinstance(key, str) and key in body_ids:
+                message["body_id"] = body_ids[key]
+            messages.append(message)
         readings.extend(partition_messages(messages, diary))
     return readings
 
 
-def snapshot(modules, message_module, config, today=None) -> tuple[list[Reading], list[str]]:
+def snapshot(modules, message_module, config, today=None, *, cached_bodies=None) -> tuple[list[Reading], list[str]]:
     today = today or date.today()
     monday = today - timedelta(days=today.weekday())
     readings, errors, all_diaries = [], [], []
@@ -540,7 +558,7 @@ def snapshot(modules, message_module, config, today=None) -> tuple[list[Reading]
     if message_module:
         try:
             with client_for(message_module) as client:
-                readings.extend(message_readings(client, message_module, all_diaries))
+                readings.extend(message_readings(client, message_module, all_diaries, cached_bodies))
         except (GdanskError, ValueError, KeyError, TypeError, httpx.HTTPError) as exc:
             errors.append("Wiadomości: " + (str(exc) if isinstance(exc, GdanskError) else type(exc).__name__))
     else:

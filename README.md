@@ -468,7 +468,7 @@ Jak to działa: karta wpisuje żądanie do pomocnika `input_text.vultron_zadanie
 
 - **Pomocnik** Vultron tworzy sam przy starcie, jeśli token ma uprawnienia administratora (dodatek HA: tak; Docker: token z konta administratora, patrz [DOCKER.md](DOCKER.md) Krok 8). Gdy się nie uda, log podpowie: **Ustawienia → Urządzenia i usługi → Pomocnicy → Utwórz pomocnika → Tekst**, nazwa `vultron_zadanie`.
 - Treść otwartej wiadomości jest widoczna dla każdego użytkownika HA (tak jak sensory wiadomości). Wyklucz `sensor.vultron_wiadomosc_otwarta` z historii (sekcja *Prywatność* niżej).
-- Wiadomości GPE Gdańsk działają jak dotąd (bez treści na żądanie i bez przycisku statusu).
+- Aby włączyć treść wiadomości GPE Gdańsk, najpierw wyklucz `sensor.vultron_gdansk_wiadomosc_otwarta` z historii Home Assistanta przez `recorder.exclude.entities`, a potem ustaw `gdansk_message_bodies: true` w opcjach Vultrona. Vultron pobiera najnowsze brakujące treści podczas synchronizacji i zapisuje je lokalnie, bez zmiany statusu odczytu. Domyślne opcje to `gdansk_message_fetch_limit: 10` na ucznia i cykl oraz `gdansk_message_max_age_days: 30`. Kliknięcie pokazuje zapisaną treść, chwilowo dostępną w stanie HA dla użytkowników z dostępem do sensora.
 
 ### 💬 Uwagi i Pochwały
 ```yaml

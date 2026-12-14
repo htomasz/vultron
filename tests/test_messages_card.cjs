@@ -256,3 +256,26 @@ for (const kind of Object.keys(MESSAGE_CARDS)) {
     assert.match(card.querySelector('#m-body').innerHTML, /archiwalnej/);
   });
 }
+
+test('school: GPE displays the requested body as text without marking the message read', () => {
+  const card = setupCard('school');
+  const msg = message('GPE', { body_id: MSG_ID, url: 'https://example.com', przeczytana: false });
+  const hass = hassWith([msg]);
+  card.hass = hass;
+  card.content.children[0].onclick();
+  const [, , request] = hass.calls[0];
+  const match = /^otworz:0123456789abcdef:([0-9a-f]{8})$/.exec(request.value);
+  assert.ok(match);
+  const answer = (id) => ({ ...hass, states: { ...hass.states,
+    'sensor.vultron_gdansk_wiadomosc_otwarta': {
+      attributes: { id, nonce: match[1], tresc: '<script>Tekst</script>\nDruga linia' },
+    } } });
+  card.hass = answer('different');
+  assert.match(card.querySelector('#m-body').innerText, /Wczytywanie/);
+  card.hass = answer(MSG_ID);
+  assert.equal(card.querySelector('#m-body').textContent, '<script>Tekst</script>\nDruga linia');
+  assert.equal(card.querySelector('#modal-overlay').style.display, 'flex');
+  assert.equal(card.querySelector('#btn-status').style.display, 'none');
+  assert.equal(hass.calls.length, 1);
+  assert.equal(msg.przeczytana, false);
+});
