@@ -26,11 +26,11 @@ python -c "import pytest" 2>/dev/null || { echo "Brak pytest w aktywnym venv" >&
 step() { printf '\n== %s\n' "$*"; }
 
 step "ruff (bezpieczeństwo)"
-ruff check . --select S --extend-ignore S301,S113
+ruff check . --select S
 step "ruff (błędy, nieużywane importy)"
 ruff check . --select F,E9
 step "bandit"
-bandit -r . -ll -ii --skip B301 -q -x ./node_modules
+bandit -r . -ll -ii -q -x ./node_modules
 
 if command -v gitleaks >/dev/null; then
     # Jak workflow Secret Scanning: cała historia bieżącej gałęzi.
