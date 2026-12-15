@@ -96,7 +96,9 @@ def test_lesson_web():
     zast = hw.lesson_web(_lesson(Substitution=sub))
     assert (zast["przedmiot"], zast["prowadzacy"], zast["sala"], zast["adnotacja"]) == ("Fizyka", "Nowak Jan", "7", 1)
     assert hw.lesson_web(_lesson(Substitution={"ClassAbsence": True}))["adnotacja"] == 3
-    assert hw.lesson_web(_lesson(Substitution={"Subject": None, "TeacherPrimary": None}))["adnotacja"] == 3
+    # #123: zmiana bez przedmiotu i nauczyciela (np. nieobecny wspomagający)
+    # to nie odwołanie - lekcja się odbywa.
+    assert hw.lesson_web(_lesson(Substitution={"Subject": None, "TeacherPrimary": None}))["adnotacja"] == 0
     moved = hw.lesson_web(_lesson(Substitution={**sub, "ChangeDateAt": "2026-11-10",
                                                  "TimeSlot": {"Start": "09:00", "End": "09:45"}}))
     assert (moved["data"], moved["godzinaOd"], moved["adnotacja"]) == ("2026-11-10T00:00:00", "2026-11-10T09:00:00", 2)

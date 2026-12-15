@@ -131,8 +131,9 @@ def grades_web(grades: list[dict], summaries: list[dict], averages: list[dict]) 
 
 def lesson_web(raw: dict) -> dict | None:
     """Lekcja jak w /api/PlanZajec. Zastępstwo (Substitution) nadpisuje dzień,
-    godzinę, przedmiot, salę i nauczyciela; odwołanie: ClassAbsence albo
-    zastępstwo bez przedmiotu i nauczyciela."""
+    godzinę, przedmiot, salę i nauczyciela; odwołanie tylko przy ClassAbsence.
+    Zmiana bez przedmiotu i nauczyciela (np. nieobecny wspomagający, #123)
+    nie jest odwołaniem."""
     sub = raw.get("Substitution") if isinstance(raw.get("Substitution"), dict) else None
     src = sub or {}
     slot = src.get("TimeSlot") if isinstance(src.get("TimeSlot"), dict) else raw.get("TimeSlot")
@@ -143,11 +144,18 @@ def lesson_web(raw: dict) -> dict | None:
         return None
     status = ""
     if sub is not None:
-        if sub.get("ClassAbsence") or (not sub.get("Subject") and not sub.get("TeacherPrimary")):
+        # Tymczasowo (#123): tylko nazwy kluczy i pola bez danych osobowych,
+        # żeby rozpoznać nieobecnego wspomagającego w API mobilnym.
+        logger.debug("[MOBILE] zastępstwo: klucze=%s pola=%s", sorted(sub), {
+            k: (val[:40] if isinstance(val, str) else val) for k, val in sub.items()
+            if ("Absence" in k or "Effect" in k or k in ("NoRoom", "Change"))
+            and (isinstance(val, (bool, int, str)) or (isinstance(val, dict) and all(
+                isinstance(x, (bool, int, type(None))) for x in val.values())))})
+        if sub.get("ClassAbsence"):
             status = "ODWOL"
         elif hebe.api_date(sub.get("ChangeDateAt")) not in ("", hebe.api_date(raw.get("DateAt"))):
             status = "PRZEN"
-        else:
+        elif sub.get("Subject") or sub.get("TeacherPrimary"):
             status = "ZAST"
     return {
         "data": f"{day}T00:00:00",

@@ -34,6 +34,7 @@ actions:
         ZAST: "ZASTĘPSTWO 🔁"
         PRZEN: "PRZENIESIONA 🕒"
         NIEOB: "NIEOBECNI 🚌"
+        WSP: "BEZ WSPOMAGAJĄCEGO 👤"
 
       today: "{{ now().strftime('%Y-%m-%d') }}"
       old_lekcje: "{{ trigger.from_state.attributes.lekcje if trigger.from_state and trigger.from_state.attributes.lekcje else [] }}"

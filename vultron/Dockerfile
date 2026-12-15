@@ -7,7 +7,7 @@ LABEL \
     io.hass.description="TotalnieNIEzaawansowana integracja z EduVulcan.pl (Ohnosecond)" \
     io.hass.arch="amd64|aarch64" \
     io.hass.type="addon" \
-    io.hass.version="8.2.5" \
+    io.hass.version="8.2.6" \
     maintainer="htomasz"
 
 ENV PYTHONUNBUFFERED=1

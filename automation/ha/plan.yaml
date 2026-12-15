@@ -14,6 +14,7 @@ actions:
         ZAST: ZASTĘPSTWO 🔁
         PRZEN: PRZENIESIONA 🕒
         NIEOB: NIEOBECNI 🚌
+        WSP: BEZ WSPOMAGAJĄCEGO 👤
       today: "{{ now().strftime('%Y-%m-%d') }}"
       old_lekcje: "{{ trigger.from_state.attributes.lekcje | default([]) if trigger.from_state else [] }}"
       new_lekcje: "{{ trigger.to_state.attributes.lekcje | default([]) }}"

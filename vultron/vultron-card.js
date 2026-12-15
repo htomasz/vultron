@@ -302,6 +302,7 @@ class VultronPlanCard extends HTMLElement {
             else if (l.st === 'ZAST') { blockBg = "rgba(255, 165, 0, 0.12)"; statusTag = `<div style="${pillStyle} background: #ef6c00;">Zastępstwo</div>`; }
             else if (l.st === 'PRZEN') { blockBg = "rgba(33, 150, 243, 0.1)"; statusTag = `<div style="${pillStyle} background: #1976d2;">Przeniesione</div>`; }
             else if (l.st === 'NIEOB') { blockBg = "rgba(156, 39, 176, 0.1)"; statusTag = `<div style="${pillStyle} background: #7b1fa2;">Nieobecni</div>`; }
+            else if (l.st === 'WSP') { statusTag = `<div style="${pillStyle} background: #607d8b;">Bez wspomagającego</div>`; }
             else if (l.st === 'WLASNE') {
               const _cc = this._customLessonColor();
               blockBg = `${_cc}1A`;

@@ -64,7 +64,7 @@ Konta GPE Gdańsk mogą korzystać z opcjonalnego dostawcy `gdansk`. Konfiguracj
 - 🏴‍☠️ **Kradzione:** pomysł logowania przez API mobilne eduVULCAN podpatrzony w [dampud/vulcan](https://github.com/dampud/vulcan) (AGPL-3.0), a oni w [iris](https://github.com/bbrjpl1310b/iris) (AGPL-3.0). Implementacja w Vultronie (`vultron/hebe.py`) jest napisana od nowa (GPL-3.0-or-later). Dzięki!
 
 ##
- **Wersja:** 8.2.5 \
+ **Wersja:** 8.2.6 \
 **Nazwa Kodowa:** [Ohnosecond](https://en.wikipedia.org/wiki/List_of_humorous_units_of_measurement#Ohnosecond) 😱⏱️
 
 
@@ -341,7 +341,7 @@ Klucz urządzenia leży w `/data/hebe_device.json`: **kto ma ten plik, ma dostę
 
 | Dane | Źródło z `mobile_api` | Uwagi |
 | :--- | :--- | :--- |
-| Oceny, plan lekcji ze zmianami, terminarz, uwagi, frekwencja, szczęśliwy numerek, zebrania, dni wolne | API mobilne | Ocena poprawiona: API mobilne podaje tylko obowiązującą, więc karta nie pokazuje starej („pop”). |
+| Oceny, plan lekcji ze zmianami, terminarz, uwagi, frekwencja, szczęśliwy numerek, zebrania, dni wolne | API mobilne | Ocena poprawiona: API mobilne podaje tylko obowiązującą, więc karta nie pokazuje starej („pop”). Plan: bez plakietki „Bez wspomagającego” (na razie tylko strony WWW). |
 | Wiadomości | API mobilne | Tylko płatna wersja eduVULCAN. |
 | Osiągnięcia, przedszkole | przeglądarka | API mobilne eduVULCAN ich nie ma. |
 
@@ -389,6 +389,20 @@ type: custom:vultron-card
 entity: sensor.vultron_plan_jan_kowalski_curr
 freq_entity: sensor.vultron_freq_jan_kowalski
 ```
+
+#### 🏷️ Plakietki statusu lekcji
+
+| Plakietka | Kiedy | Wartość `st` w atrybucie `lekcje` |
+|---|---|---|
+| **Odwołane** (przekreślone) | lekcja odwołana albo uczniowie zwolnieni / okienko | `ODWOL` |
+| **Zastępstwo** | inny nauczyciel lub przedmiot | `ZAST` |
+| **Przeniesione** | lekcja w innym terminie | `PRZEN` |
+| **Nieobecni** | klasa nieobecna (np. wycieczka) | `NIEOB` |
+| **Bez wspomagającego** | nieobecny nauczyciel wspomagający, lekcja się odbywa | `WSP` |
+| **Z kalendarza** | własne zajęcia z kalendarza HA | `WLASNE` |
+
+„Bez wspomagającego” na razie działa tylko bez `mobile_api` (API mobilne pokaże taką lekcję bez plakietki).
+
 #### 🔜 Automatyczny podgląd następnego tygodnia (opcjonalnie)
 
 Domyślnie karta pokazuje bieżący tydzień (do niedzieli). Jeśli chcesz, żeby od określonego dnia i godziny sama pokazała plan na następny tydzień (np. od piątku wieczorem), dodaj `next_week_from`:
@@ -677,7 +691,7 @@ Zapomnij o ręcznym kopiowaniu kodu YAML. Dzięki **Blueprints (Schematom)** mo�
 | :--- | :--- | :---: |
 | **Nowe Oceny** | Zaawansowane powiadomienia o ocenach (obsługuje wiele ocen naraz). | [![Importuj Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhtomasz%2Fvultron%2Fblob%2Fmain%2Fautomation%2Fblueprints%2Foceny.yaml) |
 | **Frekwencja** | Alert o nieobecnościach i spóźnieniach z nazwą przedmiotu z planu. | [![Importuj Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhtomasz%2Fvultron%2Fblob%2Fmain%2Fautomation%2Fblueprints%2Ffrekwencja.yaml) |
-| **Zmiana Planu** | Powiadomienia o zastępstwach, odwołanych lekcjach i przeniesieniach. | [![Importuj Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhtomasz%2Fvultron%2Fblob%2Fmain%2Fautomation%2Fblueprints%2Fplan.yaml) |
+| **Zmiana Planu** | Powiadomienia o zastępstwach, odwołanych lekcjach, przeniesieniach i nieobecnym nauczycielu wspomagającym. | [![Importuj Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhtomasz%2Fvultron%2Fblob%2Fmain%2Fautomation%2Fblueprints%2Fplan.yaml) |
 | **Uwagi i Pochwały** | Informacja o zachowaniu dziecka z automatycznym doborem emoji (`🌟`/`⚠️`). | [![Importuj Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhtomasz%2Fvultron%2Fblob%2Fmain%2Fautomation%2Fblueprints%2Fuwagi.yaml) |
 | **Wiadomości** | Powiadomienie o nowej wiadomości od nauczyciela lub dyrekcji. | [![Importuj Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhtomasz%2Fvultron%2Fblob%2Fmain%2Fautomation%2Fblueprints%2Fwiadomosci.yaml) |
 | **Sprawdziany i zadania** | Powiadomienie o nowym sprawdzianie, kartkówce, klasówce lub zadaniu domowym w terminarzu (`📝`/`🏠`). | [![Importuj Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhtomasz%2Fvultron%2Fblob%2Fmain%2Fautomation%2Fblueprints%2Fterminarz.yaml) |

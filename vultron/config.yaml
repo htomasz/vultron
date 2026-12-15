@@ -1,7 +1,7 @@
 name: "Vultron"
 description: "TotalnieNIEzaawansowana integracja z EduVulcan.pl (Ohnosecond)"
 url: "https://github.com/htomasz/vultron"
-version: "8.2.5"
+version: "8.2.6"
 # Gotowy obraz z GHCR: kopia zapasowa HA nie zawiera wtedy obrazu (~400 MB, #121).
 # Obraz :X.Y.Z musi być w GHCR, zanim wersja trafi na main (CONTRIBUTING.md, Wydanie).
 # Kopia w /addons do testów lokalnych: usuń tę linię, HA zbuduje obraz sam.

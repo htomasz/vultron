@@ -327,6 +327,8 @@ if not re.fullmatch(r"calendar\.[a-z0-9_]+", CALENDAR_ENTITY):
 
 # Status zajęć własnych (z kalendarza HA); statusy z Vulcana to ZAST/PRZEN/ODWOL/NIEOB.
 STATUS_WLASNE = "WLASNE"
+# Nieobecny nauczyciel wspomagający, lekcja się odbywa (#123).
+STATUS_WSP = "WSP"
 
 # Zapisaną sesję (VUL_PKL) starszą niż tyle godzin pomijamy i logujemy się od nowa.
 # Młodsza sesja i tak jest sprawdzana zapytaniem httpx (_try_reuse_cached_session).
@@ -449,6 +451,23 @@ def _safe_int(value, default: int = 0) -> int:
         return int(value)
     except (TypeError, ValueError):
         return default
+
+
+def _lesson_status(lesson: dict) -> str:
+    """Status lekcji z /api/PlanZajec. Kolejność: adnotacja (ZAST/PRZEN/ODWOL/NIEOB),
+    skutek nieobecności "zwolnieni"/"okienko" (ODWOL), nieobecny wspomagający (WSP).
+    Wspomagający: zmiana 2 + typProwadzacego 1 ("Nieobecny nauczyciel wspomagający
+    pierwszy" w eduVULCAN). Inne typy bez próbki - nie zgadujemy."""
+    st = MAPA_STATUSOW.get(_safe_int(lesson.get("adnotacja")), "")
+    if st:
+        return st
+    zmiany = [c for c in (lesson.get("zmiany") or []) if isinstance(c, dict)]
+    inf = " ".join(str(c.get("informacjeNieobecnosc") or "").lower() for c in zmiany)
+    if "zwolnieni" in inf or "okienko" in inf:
+        return "ODWOL"
+    if any(_safe_int(c.get("zmiana")) == 2 and _safe_int(c.get("typProwadzacego")) == 1 for c in zmiany):
+        return STATUS_WSP
+    return ""
 
 
 def slugify(text: str) -> str:
@@ -2583,12 +2602,7 @@ async def _fetch_schedule(client: httpx.AsyncClient, ha: httpx.AsyncClient,
             cur = conn.cursor()
             lessons_to_insert: list[tuple] = []
             for lesson in _lessons:
-                st  = MAPA_STATUSOW.get(_safe_int(lesson.get("adnotacja")), "")
-                inf = " ".join((c.get("informacjeNieobecnosc") or "").lower() for c in (lesson.get("zmiany") or[]))
-                # ODWOL tylko, gdy adnotacja nie dała już dokładniejszego statusu
-                # (ZAST/PRZEN/NIEOB).
-                if not st and ("zwolnieni" in inf or "okienko" in inf):
-                    st = "ODWOL"
+                st = _lesson_status(lesson)
                 data_raw   = lesson.get("data", "")
                 godz_od    = lesson.get("godzinaOd", "T00:00")
                 godz_do    = lesson.get("godzinaDo", "T00:00")

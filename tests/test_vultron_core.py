@@ -2363,3 +2363,33 @@ def test_gpe_background_body_requests_are_spaced_across_pupils_and_stop_on_rate_
     assert waits == [1, 10]
     assert requests == [("pierwsza", 100), ("druga", 103), ("limit", 115)]
     assert len(errors) == 1
+
+
+def _plan_lesson(adnotacja=0, zmiany=()):
+    # Kształt jak w /api/PlanZajec (#123, dane zanonimizowane).
+    return {"data": "2026-12-15T00:00:00+01:00", "godzinaOd": "2026-12-15T09:50:00+01:00",
+            "godzinaDo": "2026-12-15T10:35:00+01:00", "prowadzacy": "Kowalski Jan",
+            "przedmiot": "Język polski", "sala": "116", "adnotacja": adnotacja, "zmiany": list(zmiany)}
+
+
+def _zmiana(typ=1, skutek="brak"):
+    return {"zmiana": 2, "typProwadzacego": typ, "dzien": None, "nrLekcji": None, "godzinaOd": None,
+            "godzinaDo": None, "grupa": None, "zajecia": None, "sala": None, "prowadzacy": None,
+            "informacjeNieobecnosc": skutek}
+
+
+def test_lesson_status_nieobecny_wspomagajacy(v):
+    # eduVULCAN: "Nieobecny nauczyciel wspomagający pierwszy, skutek: brak".
+    assert v._lesson_status(_plan_lesson(zmiany=[_zmiana()])) == "WSP"
+    assert v._lesson_status(_plan_lesson()) == ""
+
+
+def test_lesson_status_pierwszenstwo(v):
+    # Adnotacja i skutek "zwolnieni"/"okienko" wygrywają z nieobecnym wspomagającym.
+    assert v._lesson_status(_plan_lesson(adnotacja=1, zmiany=[_zmiana()])) == "ZAST"
+    assert v._lesson_status(_plan_lesson(adnotacja=3)) == "ODWOL"
+    assert v._lesson_status(_plan_lesson(zmiany=[_zmiana(skutek="Uczniowie zwolnieni do domu")])) == "ODWOL"
+    assert v._lesson_status(_plan_lesson(zmiany=[_zmiana(skutek="okienko")])) == "ODWOL"
+    # Inny typ prowadzącego niż potwierdzony (1) - bez zgadywania.
+    assert v._lesson_status(_plan_lesson(zmiany=[_zmiana(typ=0)])) == ""
+    assert v._lesson_status(_plan_lesson(zmiany=["śmieci", None])) == ""
