@@ -1,4 +1,9 @@
 # 🧩 Changelog
+## **8.2.5 - Ohnosecond** — 2026-12-15
+- **GPE: nowe oceny nie giną przy błędzie wysyłki** — do 8.2.4 baza porównania ocen była nadpisywana przed wysyłką do HA, więc gdy HA nie przyjął aktualizacji, nowe oceny przepadały bez powiadomienia. Teraz baza zmienia się dopiero po udanej publikacji całego okresu, a niewysłane części i partie są dosyłane w następnym cyklu. (#122, Marek Baczyński)
+- **GPE: powiadomienie przy powrocie listy z części do jednej encji** — ocena, która pojawiła się w tym samym cyklu, co powrót listy do jednej encji, jest zgłaszana (bez lawiny o całej liście).
+- **GPE: duże zestawy nowych ocen w partiach** — `nowe_oceny` są publikowane kolejnymi aktualizacjami tej samej encji, każda w limicie HA, więc żadna ocena nie jest obcinana. Bardzo długie opisy są skracane tylko w powiadomieniu, karta ocen pokazuje pełny tekst.
+- **Automatyzacje ocen:** blueprint, automatyzacja HA (`mode: queued`) i przepływ Node-RED obsługują partie i mają unikalne `notification_id`. **Zaimportuj blueprint ponownie** albo podmień automatyzację/przepływ z `automation/`.
 ## **8.2.4 - Ohnosecond** — 2026-12-14
 - **GPE: powiadomienia o nowych ocenach przy liście w częściach** — od 8.2.2 duża lista ocen jest dzielona na części, a sensor okresu ma pusty `lista_przedmiotow`, więc automatyzacje ocen milczały. Sensor okresu ma teraz `nowe_oceny` (oceny od poprzedniego cyklu), a blueprint, automatyzacja HA i przepływ Node-RED z `automation/` z niego korzystają. **Zaimportuj blueprint ponownie** (HA nie aktualizuje blueprintów sam) albo podmień automatyzację/przepływ.
 - **Automatyzacje ocen: bez lawiny powiadomień po zmniejszeniu listy** — gdy lista GPE wracała z części do jednej encji, wszystkie oceny były zgłaszane jako nowe. Teraz pełna lista staje się nową bazą.
