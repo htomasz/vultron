@@ -57,6 +57,7 @@ def test_new_grades_counts_repeated_grades_like_automations():
 def test_split_grade_list_reports_new_grades_since_previous_cycle(monkeypatch):
     # Automatyzacje nie widzą starej pełnej listy, gdy oceny są w częściach.
     descriptions = ["ż" * 6500, "ź" * 1500]
+    abort = False
 
     def handler(request):
         endpoint = request.url.path.split("/")[-2].removesuffix(".mvc")
@@ -66,26 +67,63 @@ def test_split_grade_list_reports_new_grades_since_previous_cycle(monkeypatch):
         elif endpoint in ("UczenDziennik", "UczenCache"):
             data = fixture(endpoint + ".json")
         else:
-            return httpx.Response(503)
+            return httpx.Response(403 if abort else 503)
         return httpx.Response(200, json={"success": True, "data": data})
 
     monkeypatch.setattr(gdansk, "client_for", lambda _: httpx.Client(transport=httpx.MockTransport(handler)))
     module = gdansk.Module("https://uonetplus-uczen.edu.gdansk.pl/gdansk/test/", {}, [])
     history = {}
+    entity = "sensor.vultron_oceny_jan_kowalski_p1"
 
-    def root():
-        readings, _ = gdansk.snapshot([module], None, {}, today=date(2016, 10, 3), grade_history=history)
-        return {r.entity: r for r in readings}["sensor.vultron_oceny_jan_kowalski_p1"]
+    def collect():
+        _, _, periods = gdansk.snapshot([module], None, {}, today=date(2016, 10, 3), grade_history=history)
+        return next(period for period in periods if period.entity == entity)
 
-    assert root().attrs["nowe_oceny"] == []          # pierwszy cykl: brak porównania, bez lawiny
+    baseline = collect()
+    assert baseline.readings[-1].attrs["nowe_oceny"] == []
+    history[entity] = (baseline.subjects, True)
+
     descriptions.append("Nowa kartkówka")
-    added = root().attrs["nowe_oceny"]
+    abort = True
+    with pytest.raises(gdansk.AuthenticationError):
+        collect()
+    assert history[entity] == (baseline.subjects, True)
+
+    abort = False
+    updated = collect()
+    added = updated.readings[-1].attrs["nowe_oceny"]
     assert [(x["przedmiot"], x["w"], x["i"]) for x in added] == [("Przedmiot testowy", "5", "Nowa kartkówka")]
     assert added[0]["wykryto"]
-    assert root().attrs["nowe_oceny"] == []          # kolejny cykl bez zmian
+    history[entity] = (updated.subjects, True)
+    assert collect().readings[-1].attrs["nowe_oceny"] == []
 
-    descriptions[:] = ["Krótka"]                      # lista mieści się w jednej encji
-    assert "nowe_oceny" not in root().attrs
+    descriptions[:] = ["Nowa kartkówka", "Krótka"]
+    inline = collect().readings[-1]
+    assert "page_entities" not in inline.attrs
+    assert [grade["i"] for grade in inline.attrs["nowe_oceny"]] == ["Krótka"]
+
+
+def test_grade_bursts_publish_all_alerts_in_bounded_batches():
+    large = {"w": "5", "i": "ż" * 7000, "d": "14.12"}
+    # Identyczne oceny i długi opis w kilku partiach powiadomień.
+    repeat = {**large, "i": "ź" * 1024}
+    grades = [large, *([repeat] * 40), {"w": "4", "i": "Krótka", "d": "14.12"}]
+    subjects = [{"przedmiot": "Matematyka", "oceny": grades}]
+    root = gdansk.Reading("sensor.test_oceny", len(grades), "Oceny testowe",
+                          {"lista_przedmiotow": subjects, "oceny_opisowe": []})
+    readings = gdansk.partition_grades(root, gdansk.new_grades([], subjects))
+    pages = [r for r in readings if r.entity != root.entity]
+    batches = [r.attrs["nowe_oceny"] for r in readings if r.entity == root.entity]
+    assert len(batches) > 2
+    assert readings[:len(pages)] == pages
+    assert all(gdansk.grade_attribute_size(r.name, r.attrs) <= gdansk.ATTRIBUTE_LIMIT for r in readings)
+    assert len({batch[0]["wykryto"] for batch in batches}) == len(batches)
+    assert batches[0][0]["i"].endswith("…")
+    assert batches[-1][-1]["i"] == "Krótka"
+    assert sum(map(len, batches)) == len(grades)
+    published_grades = [grade for page in pages for subject in page.attrs["lista_przedmiotow"]
+                        for grade in subject["oceny"]]
+    assert published_grades == grades
 
 
 def test_failed_login_does_not_expose_portal_text_and_cleans_up_browser(monkeypatch):
@@ -285,8 +323,9 @@ def test_full_snapshot_contract_and_partial_failure_preserve_other_sections(monk
 
     monkeypatch.setattr(gdansk, "client_for", lambda _: httpx.Client(transport=httpx.MockTransport(handler)))
     module = gdansk.Module("https://uonetplus-uczen.edu.gdansk.pl/gdansk/test/", {}, [])
-    readings, errors = gdansk.snapshot([module], None, {}, today=date(2016, 10, 3))
+    readings, errors, periods = gdansk.snapshot([module], None, {}, today=date(2016, 10, 3))
     entities = {r.entity: r for r in readings}
+    entities.update((r.entity, r) for period in periods for r in period.readings)
     root = entities["sensor.vultron_oceny_jan_kowalski_p1"]
     if large_grades:
         pages = [entities[page] for page in root.attrs["page_entities"]]
@@ -422,7 +461,7 @@ def test_meetings_are_published_from_fixture(monkeypatch):
 
     monkeypatch.setattr(gdansk, "client_for", lambda _: httpx.Client(transport=httpx.MockTransport(handler)))
     module = gdansk.Module("https://uonetplus-uczen.edu.gdansk.pl/gdansk/test/", {}, [])
-    readings, errors = gdansk.snapshot([module], None, {}, today=date(2016, 10, 3))
+    readings, errors, _ = gdansk.snapshot([module], None, {}, today=date(2016, 10, 3))
     meetings = {r.entity: r for r in readings}["sensor.vultron_zebrania_jan_kowalski"]
     assert not any(e.startswith("Zebrania:") for e in errors)
     assert meetings.state == 2

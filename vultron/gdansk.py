@@ -7,7 +7,6 @@ Credentials and session cookies stay in the add-on; they are never logged.
 """
 from __future__ import annotations
 
-import copy
 import hashlib
 import json
 import re
@@ -108,6 +107,17 @@ class Reading:
     state: object
     name: str
     attrs: dict
+
+
+@dataclass
+class GradePublication:
+    readings: list[Reading]
+    subjects: list[dict]
+    next_reading: int = 0
+
+    @property
+    def entity(self) -> str:
+        return self.readings[-1].entity
 
 
 def authenticate(config, driver_factory, cleanup) -> tuple[list[Module], Module | None]:
@@ -277,24 +287,30 @@ def new_grades(old_subjects, new_subjects) -> list[dict]:
     return found
 
 
-def partition_grades(root: Reading, nowe: list | None = None) -> list[Reading]:
-    if attribute_size({**root.attrs, **PROVIDER_ATTRS}) <= ATTRIBUTE_LIMIT:
-        return [root]
+def grade_attribute_size(name: str, attrs: dict) -> int:
+    return attribute_size({"friendly_name": name, "last_update": "0000-00-00 00:00:00",
+                           **PROVIDER_ATTRS, **attrs})
 
+
+def grade_pages(root: Reading) -> list[Reading]:
     def page_attrs():
         return {"parent_entity": root.entity, "lista_przedmiotow": [], "oceny_opisowe": []}
 
     chunks = [page_attrs()]
 
+    def fits(attrs, index):
+        name = f"{root.name} (część {index})"
+        return grade_attribute_size(name, attrs) <= ATTRIBUTE_LIMIT
+
     def add(key, entry):
         current = chunks[-1]
         current[key].append(entry)
-        if attribute_size({**current, **PROVIDER_ATTRS}) <= ATTRIBUTE_LIMIT:
+        if fits(current, len(chunks)):
             return
         current[key].pop()
         current = page_attrs()
         current[key].append(entry)
-        if attribute_size({**current, **PROVIDER_ATTRS}) > ATTRIBUTE_LIMIT:
+        if not fits(current, len(chunks) + 1):
             raise GdanskError("Pojedynczy wpis ocen przekracza limit HA")
         chunks.append(current)
 
@@ -307,20 +323,54 @@ def partition_grades(root: Reading, nowe: list | None = None) -> list[Reading]:
     for entry in root.attrs["oceny_opisowe"]:
         add("oceny_opisowe", entry)
 
-    pages = [Reading(f"{root.entity}_page_{i}", i, f"{root.name} (część {i})", chunk)
-             for i, chunk in enumerate(chunks, 1)]
-    attrs = {**root.attrs, "lista_przedmiotow": [], "oceny_opisowe": [],
-             "page_entities": [page.entity for page in pages]}
-    if attribute_size({**attrs, **PROVIDER_ATTRS}) > ATTRIBUTE_LIMIT:
+    return [Reading(f"{root.entity}_page_{i}", i, f"{root.name} (część {i})", chunk)
+            for i, chunk in enumerate(chunks, 1)]
+
+
+def partition_grades(root: Reading, nowe: list[dict] | None = None, *, was_paged: bool = False) -> list[Reading]:
+    attrs = root.attrs
+    fits_inline = grade_attribute_size(root.name, attrs) <= ATTRIBUTE_LIMIT
+    if fits_inline and not was_paged:
+        return [root]
+
+    detected = datetime.now()
+    # Do powiadomienia wystarczy skrót opisu. Pełny tekst zostaje na liście ocen.
+    alerts = [{**grade, "i": grade["i"] if len(grade["i"]) <= 1024 else grade["i"][:1023] + "…"}
+              for grade in (nowe or [])]
+
+    def fits(attrs, batch):
+        return grade_attribute_size(root.name, {**attrs, "nowe_oceny": batch}) <= ATTRIBUTE_LIMIT
+
+    def stamp(grade, index):
+        return {**grade, "wykryto": (detected + timedelta(microseconds=index)).isoformat(timespec="microseconds")}
+
+    pages = []
+    if not fits_inline or (nowe is not None
+                           and (not fits(attrs, []) or any(not fits(attrs, [stamp(g, 0)]) for g in alerts))):
+        pages = grade_pages(root)
+        attrs = {**attrs, "lista_przedmiotow": [], "oceny_opisowe": [],
+                 "page_entities": [page.entity for page in pages]}
+        if grade_attribute_size(root.name, attrs) > ATTRIBUTE_LIMIT:
+            raise GdanskError("Lista części ocen przekracza limit HA")
+    if nowe is None:
+        return [*pages, Reading(root.entity, root.state, root.name, attrs)]
+    if not fits(attrs, []):
         raise GdanskError("Lista części ocen przekracza limit HA")
-    # Automatyzacje nie widzą starej pełnej listy części, więc nowe oceny
-    # z poprzedniego cyklu podajemy wprost (ile się zmieści).
-    if nowe is not None:
-        attrs["nowe_oceny"] = list(nowe)
-        while attribute_size({**attrs, **PROVIDER_ATTRS}) > ATTRIBUTE_LIMIT:
-            attrs["nowe_oceny"].pop()
-    # Najpierw publikujemy części, potem aktualną listę w encji głównej.
-    return [*pages, Reading(root.entity, root.state, root.name, attrs)]
+
+    # Najpierw części listy, potem kolejne partie powiadomień na tej samej encji.
+    # Znacznik partii rozróżnia również dwa kolejne zestawy identycznych ocen.
+    batches = [[]]
+    for grade in alerts:
+        item = stamp(grade, len(batches) - 1)
+        if fits(attrs, [*batches[-1], item]):
+            batches[-1].append(item)
+            continue
+        item = stamp(grade, len(batches))
+        if not fits(attrs, [item]):
+            raise GdanskError("Powiadomienie o ocenie przekracza limit HA")
+        batches.append([item])
+    return [*pages, *(Reading(root.entity, root.state, root.name, {**attrs, "nowe_oceny": batch})
+                      for batch in batches)]
 
 
 def timetable(data) -> tuple[list, list]:
@@ -538,10 +588,11 @@ def message_readings(client, module, diaries, cached_bodies=None) -> list[Readin
 
 
 def snapshot(modules, message_module, config, today=None, *, cached_bodies=None,
-             grade_history=None) -> tuple[list[Reading], list[str]]:
+             grade_history=None) -> tuple[list[Reading], list[str], list[GradePublication]]:
     today = today or date.today()
     monday = today - timedelta(days=today.weekday())
     readings, errors, all_diaries = [], [], []
+    grade_publications = []
     used_slugs = set()
     for module in modules:
         with client_for(module) as client:
@@ -568,18 +619,15 @@ def snapshot(modules, message_module, config, today=None, *, cached_bodies=None,
 
                 def period_grades(period):
                     root = grades(read_api(client, module, "Oceny", okres=period["Id"]), period, diary, today)
+                    subjects = root.attrs["lista_przedmiotow"]
                     nowe = None
+                    was_paged = False
                     if grade_history is not None:
-                        # Pierwszy cykl (np. po restarcie): bez porównania, czyli bez nowych.
-                        previous = grade_history.get(root.entity)
-                        detected = datetime.now().isoformat(timespec="seconds")
-                        nowe = [] if previous is None else [
-                            {**g, "wykryto": detected} for g in new_grades(previous, root.attrs["lista_przedmiotow"])]
-                    readings = partition_grades(root, nowe)
-                    if grade_history is not None:
-                        # Dopiero po udanym podziale: nieopublikowany cykl nie "zjada" nowych ocen.
-                        grade_history[root.entity] = copy.deepcopy(root.attrs["lista_przedmiotow"])
-                    return readings
+                        previous, was_paged = grade_history.get(root.entity, ([], False))
+                        nowe = new_grades(previous, subjects) if root.entity in grade_history else []
+                    grade_publications.append(GradePublication(partition_grades(root, nowe, was_paged=was_paged),
+                                                               subjects))
+                    return []
 
                 for period in diary["Okresy"]:
                     section("Oceny", lambda p=period: period_grades(p))
@@ -653,4 +701,7 @@ def snapshot(modules, message_module, config, today=None, *, cached_bodies=None,
         errors.append("Wiadomości: brak modułu na stronie startowej")
     for reading in readings:
         reading.attrs.update(PROVIDER_ATTRS)
-    return readings, errors
+    for publication in grade_publications:
+        for reading in publication.readings:
+            reading.attrs.update(PROVIDER_ATTRS)
+    return readings, errors, grade_publications
