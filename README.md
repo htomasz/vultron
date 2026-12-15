@@ -396,6 +396,20 @@ type: custom:vultron-card
 entity: sensor.vultron_plan_jan_kowalski_curr
 freq_entity: sensor.vultron_freq_jan_kowalski
 ```
+
+#### 🏷️ Plakietki statusu lekcji
+
+| Plakietka | Kiedy | Wartość `st` w atrybucie `lekcje` |
+|---|---|---|
+| **Odwołane** (przekreślone) | lekcja odwołana albo uczniowie zwolnieni / okienko | `ODWOL` |
+| **Zastępstwo** | inny nauczyciel lub przedmiot | `ZAST` |
+| **Przeniesione** | lekcja w innym terminie | `PRZEN` |
+| **Nieobecni** | klasa nieobecna (np. wycieczka) | `NIEOB` |
+| **Bez wspomagającego** | nieobecny nauczyciel wspomagający, lekcja się odbywa | `WSP` |
+| **Z kalendarza** | własne zajęcia z kalendarza HA | `WLASNE` |
+
+„Bez wspomagającego” dotyczy nauczyciela wspomagającego pierwszego, w trybie WWW i z `mobile_api`.
+
 #### 🔜 Automatyczny podgląd następnego tygodnia (opcjonalnie)
 
 Domyślnie karta pokazuje bieżący tydzień (do niedzieli). Jeśli chcesz, żeby od określonego dnia i godziny sama pokazała plan na następny tydzień (np. od piątku wieczorem), dodaj `next_week_from`:
@@ -684,7 +698,7 @@ Zapomnij o ręcznym kopiowaniu kodu YAML. Dzięki **Blueprints (Schematom)** mo�
 | :--- | :--- | :---: |
 | **Nowe Oceny** | Zaawansowane powiadomienia o ocenach (obsługuje wiele ocen naraz). | [![Importuj Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhtomasz%2Fvultron%2Fblob%2Fmain%2Fautomation%2Fblueprints%2Foceny.yaml) |
 | **Frekwencja** | Alert o nieobecnościach i spóźnieniach z nazwą przedmiotu z planu. | [![Importuj Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhtomasz%2Fvultron%2Fblob%2Fmain%2Fautomation%2Fblueprints%2Ffrekwencja.yaml) |
-| **Zmiana Planu** | Powiadomienia o zastępstwach, odwołanych lekcjach i przeniesieniach. | [![Importuj Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhtomasz%2Fvultron%2Fblob%2Fmain%2Fautomation%2Fblueprints%2Fplan.yaml) |
+| **Zmiana Planu** | Powiadomienia o zastępstwach, odwołanych lekcjach, przeniesieniach i nieobecnym nauczycielu wspomagającym. | [![Importuj Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhtomasz%2Fvultron%2Fblob%2Fmain%2Fautomation%2Fblueprints%2Fplan.yaml) |
 | **Uwagi i Pochwały** | Informacja o zachowaniu dziecka z automatycznym doborem emoji (`🌟`/`⚠️`). | [![Importuj Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhtomasz%2Fvultron%2Fblob%2Fmain%2Fautomation%2Fblueprints%2Fuwagi.yaml) |
 | **Wiadomości** | Powiadomienie o nowej wiadomości od nauczyciela lub dyrekcji. | [![Importuj Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhtomasz%2Fvultron%2Fblob%2Fmain%2Fautomation%2Fblueprints%2Fwiadomosci.yaml) |
 | **Sprawdziany i zadania** | Powiadomienie o nowym sprawdzianie, kartkówce, klasówce lub zadaniu domowym w terminarzu (`📝`/`🏠`). | [![Importuj Blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fhtomasz%2Fvultron%2Fblob%2Fmain%2Fautomation%2Fblueprints%2Fterminarz.yaml) |

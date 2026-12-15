@@ -131,8 +131,10 @@ def grades_web(grades: list[dict], summaries: list[dict], averages: list[dict]) 
 
 def lesson_web(raw: dict) -> dict | None:
     """Lekcja jak w /api/PlanZajec. Zastępstwo (Substitution) nadpisuje dzień,
-    godzinę, przedmiot, salę i nauczyciela; odwołanie: ClassAbsence albo
-    zastępstwo bez przedmiotu i nauczyciela."""
+    godzinę, przedmiot, salę i nauczyciela; odwołanie tylko przy ClassAbsence.
+    Zmiana bez przedmiotu i nauczyciela (np. nieobecny wspomagający, #123)
+    nie jest odwołaniem. Nieobecność prowadzącego / wspomagającego pierwszego
+    trafia do `zmiany` jak na stronie WWW (typProwadzacego 0 / 1 + skutek)."""
     sub = raw.get("Substitution") if isinstance(raw.get("Substitution"), dict) else None
     src = sub or {}
     slot = src.get("TimeSlot") if isinstance(src.get("TimeSlot"), dict) else raw.get("TimeSlot")
@@ -143,11 +145,11 @@ def lesson_web(raw: dict) -> dict | None:
         return None
     status = ""
     if sub is not None:
-        if sub.get("ClassAbsence") or (not sub.get("Subject") and not sub.get("TeacherPrimary")):
+        if sub.get("ClassAbsence"):
             status = "ODWOL"
         elif hebe.api_date(sub.get("ChangeDateAt")) not in ("", hebe.api_date(raw.get("DateAt"))):
             status = "PRZEN"
-        else:
+        elif sub.get("Subject") or sub.get("TeacherPrimary"):
             status = "ZAST"
     return {
         "data": f"{day}T00:00:00",
@@ -157,8 +159,25 @@ def lesson_web(raw: dict) -> dict | None:
         "sala": hebe.name_of(src.get("Room"), "Code") or hebe.name_of(raw.get("Room"), "Code"),
         "prowadzacy": hebe.surname_first(src.get("TeacherPrimary")) or hebe.surname_first(raw.get("TeacherPrimary")),
         "adnotacja": ADNOTACJA[status],
-        "zmiany": [],
+        "zmiany": _absences_web(sub),
     }
+
+
+# Pole nieobecności w API mobilnym -> typProwadzacego jak na stronie WWW.
+# TeacherSecondary2 (wspomagający drugi) pominięty: brak próbki z WWW (#123).
+_ABSENCE_FIELDS = (("TeacherAbsence", 0), ("TeacherSecondaryAbsence", 1))
+
+
+def _absences_web(sub: dict | None) -> list[dict]:
+    """Nieobecni nauczyciele z zastępstwa jak `zmiany` w /api/PlanZajec."""
+    out = []
+    for prefix, typ in _ABSENCE_FIELDS:
+        effect = (sub or {}).get(prefix + "EffectName")
+        if (sub or {}).get(prefix + "ReasonId") is None and not effect:
+            continue
+        out.append({"zmiana": 2, "typProwadzacego": typ,
+                    "informacjeNieobecnosc": effect if isinstance(effect, str) else ""})
+    return out
 
 
 def free_days_web(vacations: list[dict]) -> list[dict]:

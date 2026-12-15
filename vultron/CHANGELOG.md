@@ -10,6 +10,15 @@
 - **Testy i narzędzia:** golden master eduVULCAN i API mobilnego, zamrożenie ścieżki GPE, test startu i zatrzymania z atrapą HA (dodatek, Docker, GPE), test pętli cykli (odrzucone hasło, backoff), testy odporności na złe odpowiedzi API i kalendarza HA, `scripts/ci-local.sh` (wszystkie kontrole jak w CI).
 - Zawiera też wszystkie zmiany z 8.1.6–8.1.11 (niżej).
 
+## **8.2.7 - Ohnosecond** — 2026-12-15
+- **Plan lekcji (API mobilne): plakietka „Bez wspomagającego”** — z `mobile_api` nieobecność nauczyciela wspomagającego pierwszego daje teraz ten sam status `WSP` co w trybie WWW. (#123, dzięki @mateuszbanczyk za log)
+- **Plan lekcji (API mobilne): uczniowie zwolnieni / okienko → „Odwołane”** — skutek nieobecności nauczyciela prowadzącego jest odczytywany tak jak na stronie WWW, więc lekcja, na której uczniowie są zwolnieni, znów jest oznaczana jako odwołana (od 8.2.6 tylko `ClassAbsence`).
+- **Diagnostyka:** usunięty tymczasowy log debug `[MOBILE] zastępstwo:` z 8.2.6.
+## **8.2.6 - Ohnosecond** — 2026-12-15
+- **Plan lekcji (API mobilne): nieobecny nauczyciel wspomagający to nie odwołanie** — z opcją `mobile_api` lekcja, przy której zgłoszono tylko nieobecność nauczyciela wspomagającego, była pokazywana jako „Odwołane”. Teraz odwołanie oznacza wyłącznie jawne odwołanie zajęć w dzienniku. (#123, dzięki @mateuszbanczyk za dane)
+- **Plan lekcji: plakietka „Bez wspomagającego”** — gdy eduVULCAN zgłasza nieobecność nauczyciela wspomagającego pierwszego („Skutek nieobecności: brak”), lekcja ma status `WSP` i szarą plakietkę, bez przekreślenia. Na razie w trybie przeglądarki; w API mobilnym po rozpoznaniu pól.
+- **Automatyzacje planu** (blueprint, automatyzacja HA, Node-RED) opisują nowy status jako „BEZ WSPOMAGAJĄCEGO 👤”. Po aktualizacji możesz dostać jednorazowo powiadomienie o takich lekcjach w bieżącym i następnym tygodniu.
+- **Diagnostyka:** z `log_level: debug` i `mobile_api` log pokazuje nazwy pól zastępstwa (bez danych osobowych), żeby rozpoznać nieobecnego wspomagającego w API mobilnym.
 ## **8.2.5 - Ohnosecond** — 2026-12-15
 - **GPE: nowe oceny nie giną przy błędzie wysyłki** — do 8.2.4 baza porównania ocen była nadpisywana przed wysyłką do HA, więc gdy HA nie przyjął aktualizacji, nowe oceny przepadały bez powiadomienia. Teraz baza zmienia się dopiero po udanej publikacji całego okresu, a niewysłane części i partie są dosyłane w następnym cyklu. (#122, Marek Baczyński)
 - **GPE: powiadomienie przy powrocie listy z części do jednej encji** — ocena, która pojawiła się w tym samym cyklu, co powrót listy do jednej encji, jest zgłaszana (bez lawiny o całej liście).

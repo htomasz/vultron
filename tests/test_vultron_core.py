@@ -2356,3 +2356,46 @@ def test_gpe_background_body_requests_are_spaced_across_pupils_and_stop_on_rate_
     assert waits == [1, 10]
     assert requests == [("pierwsza", 100), ("druga", 103), ("limit", 115)]
     assert len(errors) == 1
+
+
+def _plan_lesson(adnotacja=0, zmiany=()):
+    # Kształt jak w /api/PlanZajec (#123, dane zanonimizowane).
+    return {"data": "2026-12-15T00:00:00+01:00", "godzinaOd": "2026-12-15T09:50:00+01:00",
+            "godzinaDo": "2026-12-15T10:35:00+01:00", "prowadzacy": "Kowalski Jan",
+            "przedmiot": "Język polski", "sala": "116", "adnotacja": adnotacja, "zmiany": list(zmiany)}
+
+
+def _zmiana(typ=1, skutek="brak"):
+    return {"zmiana": 2, "typProwadzacego": typ, "dzien": None, "nrLekcji": None, "godzinaOd": None,
+            "godzinaDo": None, "grupa": None, "zajecia": None, "sala": None, "prowadzacy": None,
+            "informacjeNieobecnosc": skutek}
+
+
+def test_lesson_status_nieobecny_wspomagajacy():
+    # eduVULCAN: "Nieobecny nauczyciel wspomagający pierwszy, skutek: brak".
+    assert edu_school._lesson_status(_plan_lesson(zmiany=[_zmiana()])) == "WSP"
+    assert edu_school._lesson_status(_plan_lesson()) == ""
+
+
+def test_lesson_status_pierwszenstwo():
+    # Adnotacja i skutek "zwolnieni"/"okienko" wygrywają z nieobecnym wspomagającym.
+    assert edu_school._lesson_status(_plan_lesson(adnotacja=1, zmiany=[_zmiana()])) == "ZAST"
+    assert edu_school._lesson_status(_plan_lesson(adnotacja=3)) == "ODWOL"
+    assert edu_school._lesson_status(_plan_lesson(zmiany=[_zmiana(skutek="Uczniowie zwolnieni do domu")])) == "ODWOL"
+    assert edu_school._lesson_status(_plan_lesson(zmiany=[_zmiana(skutek="okienko")])) == "ODWOL"
+    # Inny typ prowadzącego niż potwierdzony (1) - bez zgadywania.
+    assert edu_school._lesson_status(_plan_lesson(zmiany=[_zmiana(typ=0)])) == ""
+    assert edu_school._lesson_status(_plan_lesson(zmiany=["śmieci", None])) == ""
+
+
+def test_lesson_status_z_api_mobilnego():
+    # Ten sam status co z WWW: lesson_web (API mobilne) -> _lesson_status (#123).
+    import hebe_web as hw
+    raw = {"DateAt": "2026-12-15", "TimeSlot": {"Start": "09:50", "End": "10:35"},
+           "Subject": {"Name": "Język polski"}, "TeacherPrimary": {"Name": "Jan", "Surname": "Kowalski"},
+           "Substitution": {"ClassAbsence": False, "Subject": None, "TeacherPrimary": None,
+                            "TeacherSecondaryAbsenceReasonId": 298,
+                            "TeacherSecondaryAbsenceEffectName": "Brak"}}
+    assert edu_school._lesson_status(hw.lesson_web(raw)) == "WSP"
+    raw["Substitution"].update(TeacherAbsenceReasonId=12, TeacherAbsenceEffectName="okienko")
+    assert edu_school._lesson_status(hw.lesson_web(raw)) == "ODWOL"

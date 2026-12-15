@@ -26,9 +26,28 @@ logger = logging.getLogger("Vultron")
 
 # Status zajęć własnych (z kalendarza HA); statusy z Vulcana to ZAST/PRZEN/ODWOL/NIEOB.
 STATUS_WLASNE = "WLASNE"
+# Nieobecny nauczyciel wspomagający, lekcja się odbywa (#123).
+STATUS_WSP = "WSP"
 
 
 MAPA_STATUSOW: dict[int, str] = {0: "", 1: "ZAST", 2: "PRZEN", 3: "ODWOL", 4: "NIEOB"}
+
+
+def _lesson_status(lesson: dict, name: str = "") -> str:
+    """Status lekcji z /api/PlanZajec. Kolejność: adnotacja (ZAST/PRZEN/ODWOL/NIEOB),
+    skutek nieobecności "zwolnieni"/"okienko" (ODWOL), nieobecny wspomagający (WSP).
+    Wspomagający: zmiana 2 + typProwadzacego 1 ("Nieobecny nauczyciel wspomagający
+    pierwszy" w eduVULCAN). Inne typy bez próbki - nie zgadujemy."""
+    st = MAPA_STATUSOW.get(_safe_int(lesson.get("adnotacja")), "")
+    if st:
+        return st
+    zmiany = _dicts(lesson.get("zmiany"), "zmiany planu", name)
+    inf = " ".join(_txt(c.get("informacjeNieobecnosc")).lower() for c in zmiany)
+    if "zwolnieni" in inf or "okienko" in inf:
+        return "ODWOL"
+    if any(_safe_int(c.get("zmiana")) == 2 and _safe_int(c.get("typProwadzacego")) == 1 for c in zmiany):
+        return STATUS_WSP
+    return ""
 MAPA_FREKWENCJI: dict[int, str] = {
     1: "Obecność", 2: "Nieobecność", 3: "Usprawiedliwiona",
     4: "Spóźnienie", 5: "Spóźnienie uspraw.", 6: "Szkolne", 7: "Zwolnienie",
@@ -383,13 +402,7 @@ async def _fetch_schedule(client: httpx.AsyncClient, ha: httpx.AsyncClient,
         cur = conn.cursor()
         lessons_to_insert: list[tuple] = []
         for lesson in _lessons:
-            st  = MAPA_STATUSOW.get(_safe_int(lesson.get("adnotacja")), "")
-            inf = " ".join(_txt(c.get("informacjeNieobecnosc")).lower()
-                           for c in _dicts(lesson.get("zmiany"), "zmiany planu", name))
-            # ODWOL tylko, gdy adnotacja nie dała już dokładniejszego statusu
-            # (ZAST/PRZEN/NIEOB).
-            if not st and ("zwolnieni" in inf or "okienko" in inf):
-                st = "ODWOL"
+            st = _lesson_status(lesson, name)
             data_raw   = _txt(lesson.get("data"))
             godz_od    = lesson.get("godzinaOd", "T00:00")
             godz_do    = lesson.get("godzinaDo", "T00:00")
