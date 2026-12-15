@@ -11,7 +11,7 @@ i nie mógł się powstrzymać. W każdym przypadku: dzięki, że wpadłeś.
 | [@KamillJot](https://github.com/KamillJot) | Dostawca GPE Gdańsk (`gdansk.py`) i karty wiadomości z nim zgodne. |
 | [@xtronets](https://github.com/xtronets) | Waga oceny cząstkowej w sensorze ocen (#106), opcja `lovelace_cards`, czyli tylko wybrane karty w dashboardzie (#107). |
 | [@keysim86](https://github.com/keysim86) | `mwc-button` → `ha-button`, zanim HA wyrzucił stare przyciski z frontendu (#108). |
-| [@imbaczek](https://github.com/imbaczek) | GPE Gdańsk: duże listy ocen dzielone na części (#119), treść wiadomości w karcie (#120). |
+| [@imbaczek](https://github.com/imbaczek) | GPE Gdańsk: duże listy ocen dzielone na części (#119), treść wiadomości w karcie (#120), niezawodne powiadomienia o nowych ocenach (#122). |
 | Dependabot 🤖 | Co tydzień podbija wersje zależności. Nie pije kawy, nie narzeka. |
 
 Twoje nazwisko może być następne.

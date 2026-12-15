@@ -402,7 +402,9 @@ async def publish_sensor(
     state,
     friendly_name: str,
     extra_attrs: dict | None = None,
-) -> None:
+    *,
+    cache_after_success: bool = False,
+) -> bool:
     attrs = {
         "friendly_name": friendly_name,
         "last_update":   datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -413,11 +415,12 @@ async def publish_sensor(
 
     with _sent_hashes_lock:
         if _sent_hashes.get(entity_id) == h:
-            return
+            return True
         if len(_sent_hashes) >= _SENT_HASHES_MAX:
             _sent_hashes.clear()
 
-    _save_to_cache(entity_id, state, attrs)
+    if not cache_after_success:
+        _save_to_cache(entity_id, state, attrs)
 
     try:
         res = await client.post(
@@ -428,10 +431,13 @@ async def publish_sensor(
         )
         if res.status_code not in (200, 201):
             logger.error("HTTP %d @ %s → %s | %s", res.status_code, entity_id, state, res.text[:200])
-            return
+            return False
+        if cache_after_success:
+            _save_to_cache(entity_id, state, attrs)
         with _sent_hashes_lock:
             _sent_hashes[entity_id] = h
         logger.debug("Sensor %s → %s", entity_id, state)
+        return True
     except httpx.TimeoutException:
         logger.warning("Timeout: %s", entity_id)
     except httpx.ConnectError:
@@ -439,6 +445,7 @@ async def publish_sensor(
     except Exception as exc:
         logger.exception("Błąd wysyłki %s: %s", entity_id, exc)
 
+    return False
 
 # ────────────────────────────────────────────────
 # HA SENSOR – sync publish (wątek wiadomości)
@@ -500,6 +507,8 @@ async def restore_entities_from_cache(ha: httpx.AsyncClient) -> None:
             try:
                 attrs = json.loads(attrs_json)
                 if attrs.get("provider") == "gdansk":
+                    if "nowe_oceny" in attrs:
+                        attrs["nowe_oceny"] = []
                     for message in attrs.get("wiadomosci") or []:
                         if message.get("body_id") not in cached_mail:
                             message.pop("body_id", None)
@@ -1293,6 +1302,25 @@ async def _run_size_monitor(ha: httpx.AsyncClient) -> None:
 # GŁÓWNA PĘTLA
 # ────────────────────────────────────────────────
 
+async def publish_gdansk_grades(ha, pending, grade_history, errors, stop) -> set[str]:
+    published = set()
+    for entity, period in list(pending.items()):
+        while period.next_reading < len(period.readings):
+            if stop.is_set():
+                return published
+            reading = period.readings[period.next_reading]
+            if not await publish_sensor(ha, reading.entity, reading.state, reading.name, reading.attrs,
+                                        cache_after_success=True):
+                errors.append(entity + ": nie opublikowano ocen w HA")
+                break
+            published.add(reading.entity)
+            period.next_reading += 1
+        else:
+            grade_history[entity] = (period.subjects, "page_entities" in period.readings[-1].attrs)
+            del pending[entity]
+    return published
+
+
 async def gdansk_main_loop() -> None:
     """GPE uses a different login and MVC API; keep eduVULCAN unchanged."""
     from gdansk import ATTRIBUTE_LIMIT, AuthenticationError, GdanskError, attribute_size, authenticate, snapshot
@@ -1324,7 +1352,8 @@ async def gdansk_main_loop() -> None:
         start_message_channel(message_channel.handle)
     failures = 0
     auth_errors = 0   # Docker: odrzucone logowania z rzędu (LOGIN_REJECTED_STOP_AFTER)
-    grade_history = {}   # oceny z poprzedniego cyklu (nowe_oceny przy liście w częściach)
+    grade_history = {}   # pełna lista po ostatniej udanej publikacji okresu
+    pending_grades = {}  # nieopublikowane strony i partie powiadomień
     logger.info("Uruchamianie Vultron: GPE Gdańsk (odczyt UONET+)")
     async with httpx.AsyncClient(headers=HA_HEADERS, timeout=15) as ha:
         await restore_entities_from_cache(ha)
@@ -1334,6 +1363,11 @@ async def gdansk_main_loop() -> None:
                 delay = max(60, int((now.replace(hour=6, minute=0, second=0) - now).total_seconds()))
             else:
                 try:
+                    publish_errors = []
+                    published = await publish_gdansk_grades(ha, pending_grades, grade_history, publish_errors, stop)
+                    if stop.is_set():
+                        break
+
                     def collect():
                         today = date.today()
                         # Szczegóły wiadomości korzystają z tego samego limitu czasu cyklu.
@@ -1345,13 +1379,16 @@ async def gdansk_main_loop() -> None:
                         def cached_bodies(client, module, slug, rows):
                             return body_cache.backfill(client, module, slug, rows, today, body_errors, fetch_body)
 
-                        readings, errors = snapshot(modules, messages, CONFIG, today=today,
-                                                   cached_bodies=cached_bodies if bodies_enabled else None,
-                                                   grade_history=grade_history)
-                        return readings, errors + body_errors
-                    readings, errors = await asyncio.wait_for(
+                        readings, errors, grades = snapshot(modules, messages, CONFIG, today=today,
+                                                           cached_bodies=cached_bodies if bodies_enabled else None,
+                                                           grade_history=grade_history)
+                        return readings, errors + body_errors, grades
+                    readings, errors, grades = await asyncio.wait_for(
                         _in_source("WWW", asyncio.to_thread(collect)), timeout=600)
-                    published = 0
+                    errors.extend(publish_errors)
+                    new_periods = {period.entity: period for period in grades if period.entity not in pending_grades}
+                    published.update(await publish_gdansk_grades(ha, new_periods, grade_history, errors, stop))
+                    pending_grades.update(new_periods)
                     for reading in readings:
                         if stop.is_set():
                             break
@@ -1361,14 +1398,14 @@ async def gdansk_main_loop() -> None:
                             errors.append(reading.entity + ": atrybuty przekraczają limit HA")
                             continue
                         await publish_sensor(ha, reading.entity, reading.state, reading.name, reading.attrs)
-                        published += 1
+                        published.add(reading.entity)
                     await publish_sensor(ha, "sensor.vultron_gdansk_status", "partial" if errors else "ok",
                                          "Vultron Gdańsk – synchronizacja",
-                                         {"errors": errors, "entities": published,
+                                         {"errors": errors, "entities": len(published),
                                           "last_success": datetime.now().isoformat(timespec="seconds")})
                     for error in errors:
                         logger.warning("[GPE] %s", error)
-                    logger.info("[GPE] Odczyt zakończony: %d encji, %d problemów", published, len(errors))
+                    logger.info("[GPE] Odczyt zakończony: %d encji, %d problemów", len(published), len(errors))
                     failures = 0
                     auth_errors = 0
                 except AuthenticationError as exc:
