@@ -2393,3 +2393,16 @@ def test_lesson_status_pierwszenstwo(v):
     # Inny typ prowadzącego niż potwierdzony (1) - bez zgadywania.
     assert v._lesson_status(_plan_lesson(zmiany=[_zmiana(typ=0)])) == ""
     assert v._lesson_status(_plan_lesson(zmiany=["śmieci", None])) == ""
+
+
+def test_lesson_status_z_api_mobilnego(v):
+    # Ten sam status co z WWW: lesson_web (API mobilne) -> _lesson_status (#123).
+    import hebe_web as hw
+    raw = {"DateAt": "2026-12-15", "TimeSlot": {"Start": "09:50", "End": "10:35"},
+           "Subject": {"Name": "Język polski"}, "TeacherPrimary": {"Name": "Jan", "Surname": "Kowalski"},
+           "Substitution": {"ClassAbsence": False, "Subject": None, "TeacherPrimary": None,
+                            "TeacherSecondaryAbsenceReasonId": 298,
+                            "TeacherSecondaryAbsenceEffectName": "Brak"}}
+    assert v._lesson_status(hw.lesson_web(raw)) == "WSP"
+    raw["Substitution"].update(TeacherAbsenceReasonId=12, TeacherAbsenceEffectName="okienko")
+    assert v._lesson_status(hw.lesson_web(raw)) == "ODWOL"

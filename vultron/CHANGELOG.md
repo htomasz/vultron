@@ -1,4 +1,8 @@
 # 🧩 Changelog
+## **8.2.7 - Ohnosecond** — 2026-12-15
+- **Plan lekcji (API mobilne): plakietka „Bez wspomagającego”** — z `mobile_api` nieobecność nauczyciela wspomagającego pierwszego daje teraz ten sam status `WSP` co w trybie WWW. (#123, dzięki @mateuszbanczyk za log)
+- **Plan lekcji (API mobilne): uczniowie zwolnieni / okienko → „Odwołane”** — skutek nieobecności nauczyciela prowadzącego jest odczytywany tak jak na stronie WWW, więc lekcja, na której uczniowie są zwolnieni, znów jest oznaczana jako odwołana (od 8.2.6 tylko `ClassAbsence`).
+- **Diagnostyka:** usunięty tymczasowy log debug `[MOBILE] zastępstwo:` z 8.2.6.
 ## **8.2.6 - Ohnosecond** — 2026-12-15
 - **Plan lekcji (API mobilne): nieobecny nauczyciel wspomagający to nie odwołanie** — z opcją `mobile_api` lekcja, przy której zgłoszono tylko nieobecność nauczyciela wspomagającego, była pokazywana jako „Odwołane”. Teraz odwołanie oznacza wyłącznie jawne odwołanie zajęć w dzienniku. (#123, dzięki @mateuszbanczyk za dane)
 - **Plan lekcji: plakietka „Bez wspomagającego”** — gdy eduVULCAN zgłasza nieobecność nauczyciela wspomagającego pierwszego („Skutek nieobecności: brak”), lekcja ma status `WSP` i szarą plakietkę, bez przekreślenia. Na razie w trybie przeglądarki; w API mobilnym po rozpoznaniu pól.

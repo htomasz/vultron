@@ -64,7 +64,7 @@ Konta GPE Gdańsk mogą korzystać z opcjonalnego dostawcy `gdansk`. Konfiguracj
 - 🏴‍☠️ **Kradzione:** pomysł logowania przez API mobilne eduVULCAN podpatrzony w [dampud/vulcan](https://github.com/dampud/vulcan) (AGPL-3.0), a oni w [iris](https://github.com/bbrjpl1310b/iris) (AGPL-3.0). Implementacja w Vultronie (`vultron/hebe.py`) jest napisana od nowa (GPL-3.0-or-later). Dzięki!
 
 ##
- **Wersja:** 8.2.6 \
+ **Wersja:** 8.2.7 \
 **Nazwa Kodowa:** [Ohnosecond](https://en.wikipedia.org/wiki/List_of_humorous_units_of_measurement#Ohnosecond) 😱⏱️
 
 
@@ -341,7 +341,7 @@ Klucz urządzenia leży w `/data/hebe_device.json`: **kto ma ten plik, ma dostę
 
 | Dane | Źródło z `mobile_api` | Uwagi |
 | :--- | :--- | :--- |
-| Oceny, plan lekcji ze zmianami, terminarz, uwagi, frekwencja, szczęśliwy numerek, zebrania, dni wolne | API mobilne | Ocena poprawiona: API mobilne podaje tylko obowiązującą, więc karta nie pokazuje starej („pop”). Plan: bez plakietki „Bez wspomagającego” (na razie tylko strony WWW). |
+| Oceny, plan lekcji ze zmianami, terminarz, uwagi, frekwencja, szczęśliwy numerek, zebrania, dni wolne | API mobilne | Ocena poprawiona: API mobilne podaje tylko obowiązującą, więc karta nie pokazuje starej („pop”). |
 | Wiadomości | API mobilne | Tylko płatna wersja eduVULCAN. |
 | Osiągnięcia, przedszkole | przeglądarka | API mobilne eduVULCAN ich nie ma. |
 
@@ -401,7 +401,7 @@ freq_entity: sensor.vultron_freq_jan_kowalski
 | **Bez wspomagającego** | nieobecny nauczyciel wspomagający, lekcja się odbywa | `WSP` |
 | **Z kalendarza** | własne zajęcia z kalendarza HA | `WLASNE` |
 
-„Bez wspomagającego” na razie działa tylko bez `mobile_api` (API mobilne pokaże taką lekcję bez plakietki).
+„Bez wspomagającego” dotyczy nauczyciela wspomagającego pierwszego, w trybie WWW i z `mobile_api`.
 
 #### 🔜 Automatyczny podgląd następnego tygodnia (opcjonalnie)
 

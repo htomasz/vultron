@@ -403,3 +403,29 @@ def test_account_shape_has_no_personal_data():
     for p in account["Pupil"].values():
         if isinstance(p, str) and p:
             assert p not in text
+
+
+def _sub_wspomagajacy(**over):
+    # Kształt z logu debug 8.2.6 (#123): nieobecny wspomagający pierwszy, skutek "Brak".
+    s = {"Change": {"Id": 1, "Type": 0, "IsMerge": False, "Separation": False},
+         "ClassAbsence": False, "NoRoom": False, "Subject": None, "TeacherPrimary": None,
+         "TeacherSecondary": None, "TeacherSecondary2": None, "TeacherAbsenceReasonId": None,
+         "TeacherAbsenceEffectName": None, "TeacherSecondaryAbsenceReasonId": 298,
+         "TeacherSecondaryAbsenceEffectName": "Brak", "TeacherSecondary2AbsenceReasonId": None,
+         "TeacherSecondary2AbsenceEffectName": None}
+    s.update(over)
+    return s
+
+
+def test_lesson_web_nieobecny_wspomagajacy():
+    w = hw.lesson_web(_lesson(Substitution=_sub_wspomagajacy()))
+    assert w["adnotacja"] == 0
+    assert w["zmiany"] == [{"zmiana": 2, "typProwadzacego": 1, "informacjeNieobecnosc": "Brak"}]
+
+
+def test_lesson_web_skutek_nieobecnosci_prowadzacego():
+    w = hw.lesson_web(_lesson(Substitution=_sub_wspomagajacy(
+        TeacherSecondaryAbsenceReasonId=None, TeacherSecondaryAbsenceEffectName=None,
+        TeacherAbsenceReasonId=12, TeacherAbsenceEffectName="Uczniowie zwolnieni do domu")))
+    assert w["zmiany"] == [{"zmiana": 2, "typProwadzacego": 0,
+                            "informacjeNieobecnosc": "Uczniowie zwolnieni do domu"}]
