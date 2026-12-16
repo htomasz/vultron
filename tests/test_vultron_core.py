@@ -2568,6 +2568,19 @@ def test_ws_result_ok(v, raw, ok):
     assert v._ws_result_ok(raw) is ok
 
 
+def test_publish_sensor_writes_cache_off_event_loop(v, monkeypatch):
+    threads = []
+    monkeypatch.setattr(v, "_sent_hashes", {})
+    monkeypatch.setattr(v, "_save_to_cache", lambda e, s, a: threads.append(v.threading.current_thread().name))
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200))) as ha:
+            assert await v.publish_sensor(ha, "sensor.test", 1, "Test")
+            assert await v.publish_sensor(ha, "sensor.test2", 1, "Test", cache_after_success=True)
+    asyncio.run(go())
+    assert len(threads) == 2 and all(t.startswith("ha-cache") for t in threads)
+
+
 def test_publish_sensor_sync_logs_http_error(v, monkeypatch, caplog):
     monkeypatch.setattr(v, "_sent_hashes", {})
     monkeypatch.setattr(v, "_save_to_cache", lambda *a: None)

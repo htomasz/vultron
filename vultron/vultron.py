@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import concurrent.futures
 import contextlib
 import contextvars
 import ctypes
@@ -604,6 +605,15 @@ def _save_to_cache(entity_id: str, state, attrs: dict) -> None:
                     logger.error("Błąd zapisu do ha_cache dla %s: %s", entity_id, e)
 
 
+# Zapisy ha_cache z coroutines idą do jednego osobnego wątku: SQLite (do 30 s
+# czekania na blokadę) nie wstrzymuje pętli asyncio, a porzucone wątki z puli
+# asyncio.to_thread (timeout wiadomości) nie zajmą miejsca publikacji.
+_CACHE_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="ha-cache")
+
+
+async def _save_to_cache_async(entity_id: str, state, attrs: dict) -> None:
+    await asyncio.get_running_loop().run_in_executor(_CACHE_EXECUTOR, _save_to_cache, entity_id, state, attrs)
+
 # ────────────────────────────────────────────────
 # HA SENSOR – async publish
 # ────────────────────────────────────────────────
@@ -632,7 +642,7 @@ async def publish_sensor(
             _sent_hashes.clear()
 
     if not cache_after_success:
-        _save_to_cache(entity_id, state, attrs)
+        await _save_to_cache_async(entity_id, state, attrs)
 
     try:
         res = await client.post(
@@ -645,7 +655,7 @@ async def publish_sensor(
             logger.error("HTTP %d @ %s → %s | %s", res.status_code, entity_id, state, res.text[:200])
             return False
         if cache_after_success:
-            _save_to_cache(entity_id, state, attrs)
+            await _save_to_cache_async(entity_id, state, attrs)
         with _sent_hashes_lock:
             _sent_hashes[entity_id] = h
         logger.debug("Sensor %s → %s", entity_id, state)

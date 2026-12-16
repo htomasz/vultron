@@ -3,6 +3,7 @@
 - **Dziecko nie znika z danych po błędzie eduVULCAN** — gdy eduVULCAN nie zwrócił okresów klasyfikacyjnych jednego dziecka (błąd albo strona przerwy technicznej), to dziecko wypadało z zapisanej sesji i przez kilka godzin nie miało ocen, planu ani wiadomości, bez żadnego błędu w logu. Teraz pozostałe dzieci synchronizują się normalnie, a w następnym cyklu jest pełne logowanie. Strona przerwy technicznej zamiast okresów nie przerywa już logowania wszystkich dzieci.
 - **Odporność:** nieoczekiwany błąd w cyklu (np. uszkodzony plik sesji albo znacznik czyszczenia bazy) kończy tylko ten cykl (`sensor.vultron_status` = `error`), a nie cały dodatek. Uszkodzony plik sesji oznacza pełne logowanie zamiast awarii przy każdym starcie.
 - **Docker:** `log_level: null` w `options.json` nie zatrzymuje startu (używany jest poziom domyślny).
+- **Wydajność:** zapis pamięci podręcznej encji (SQLite) w osobnym wątku, więc wolna karta SD nie wstrzymuje publikacji pozostałych sensorów.
 - **Bezpieczeństwo logów:** tryb `trace` ukrywa w odpowiedziach tokeny, hasła, certyfikaty, ciągi JWT i token formularza, a adresy loguje bez parametrów zapytania.
 - **Diagnostyka:** błąd HTTP przy publikacji sensora wiadomości i nieudana rejestracja karty Lovelace trafiają do logu.
 ## **8.2.7 - Ohnosecond** — 2026-12-15
