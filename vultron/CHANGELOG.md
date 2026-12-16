@@ -1,4 +1,10 @@
 # 🧩 Changelog
+## **8.2.8 - Ohnosecond** — 2026-12-16
+- **Dziecko nie znika z danych po błędzie eduVULCAN** — gdy eduVULCAN nie zwrócił okresów klasyfikacyjnych jednego dziecka (błąd albo strona przerwy technicznej), to dziecko wypadało z zapisanej sesji i przez kilka godzin nie miało ocen, planu ani wiadomości, bez żadnego błędu w logu. Teraz pozostałe dzieci synchronizują się normalnie, a w następnym cyklu jest pełne logowanie. Strona przerwy technicznej zamiast okresów nie przerywa już logowania wszystkich dzieci.
+- **Odporność:** nieoczekiwany błąd w cyklu (np. uszkodzony plik sesji albo znacznik czyszczenia bazy) kończy tylko ten cykl (`sensor.vultron_status` = `error`), a nie cały dodatek. Uszkodzony plik sesji oznacza pełne logowanie zamiast awarii przy każdym starcie.
+- **Docker:** `log_level: null` w `options.json` nie zatrzymuje startu (używany jest poziom domyślny).
+- **Bezpieczeństwo logów:** tryb `trace` ukrywa w odpowiedziach tokeny, hasła, certyfikaty, ciągi JWT i token formularza, a adresy loguje bez parametrów zapytania.
+- **Diagnostyka:** błąd HTTP przy publikacji sensora wiadomości i nieudana rejestracja karty Lovelace trafiają do logu.
 ## **8.2.7 - Ohnosecond** — 2026-12-15
 - **Plan lekcji (API mobilne): plakietka „Bez wspomagającego”** — z `mobile_api` nieobecność nauczyciela wspomagającego pierwszego daje teraz ten sam status `WSP` co w trybie WWW. (#123, dzięki @mateuszbanczyk za log)
 - **Plan lekcji (API mobilne): uczniowie zwolnieni / okienko → „Odwołane”** — skutek nieobecności nauczyciela prowadzącego jest odczytywany tak jak na stronie WWW, więc lekcja, na której uczniowie są zwolnieni, znów jest oznaczana jako odwołana (od 8.2.6 tylko `ClassAbsence`).

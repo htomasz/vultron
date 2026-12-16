@@ -1804,7 +1804,7 @@ def _fresh(hours=1.0, tz=True):
     return t.isoformat() if tz else t.replace(tzinfo=None).isoformat()
 
 
-_STUDENT = {"slug": "jan_kowalski", "city": "miasto", "domain": "eduvulcan.pl",
+_STUDENT = {"slug": "jan_kowalski", "uczen": "Jan Kowalski", "city": "miasto", "domain": "eduvulcan.pl",
             "city_cookies": {"c": "1"}, "wiadomosci_cookies": {"w": "1"}}
 
 
@@ -2406,3 +2406,173 @@ def test_lesson_status_z_api_mobilnego(v):
     assert v._lesson_status(hw.lesson_web(raw)) == "WSP"
     raw["Substitution"].update(TeacherAbsenceReasonId=12, TeacherAbsenceEffectName="okienko")
     assert v._lesson_status(hw.lesson_web(raw)) == "ODWOL"
+
+
+# _log_level_name: poziom logów z options.json (Docker bez walidacji schematu)
+@pytest.mark.parametrize("config, expected", [
+    ({}, "info"),
+    ({"debug": True}, "debug"),
+    ({"log_level": "TRACE"}, "trace"),
+    ({"log_level": ""}, ""),                       # jak dotąd: "" -> gałąź INFO
+    ({"log_level": None}, "info"),                 # wcześniej AttributeError przy starcie
+    ({"log_level": None, "debug": True}, "debug"),
+    ({"log_level": 5}, "info"),
+])
+def test_log_level_name(v, config, expected):
+    assert v._log_level_name(config) == expected
+
+
+# ── feat-sec ──────────────────────────────────────────────────────────────
+
+def _periods_client(response):
+    return httpx.Client(transport=httpx.MockTransport(lambda r: response))
+
+
+@pytest.mark.parametrize("response, ok", [
+    (httpx.Response(200, json=[{"id": 1}]), True),
+    (httpx.Response(500), False),
+    (httpx.Response(200, text="<html>Przerwa techniczna</html>"), False),   # wcześniej wyjątek: logowanie wszystkich dzieci padało
+    (httpx.Response(200, json=[]), False),
+    (httpx.Response(200, json={"id": 1}), False),
+])
+def test_fetch_periods(v, response, ok):
+    with _periods_client(response) as http:
+        got = v._fetch_periods(http, "eduvulcan.pl", "miasto", "k", "1", "Jan Kowalski")
+    assert (got == [{"id": 1}]) if ok else (got is None)
+
+
+def test_store_session_complete_writes_file(v, tmp_path, monkeypatch):
+    pkl = tmp_path / "vul.json"
+    monkeypatch.setattr(v, "VUL_PKL", str(pkl))
+    v._store_session([{"name": "c", "value": "1"}], [_STUDENT], [], complete=True)
+    data = json.loads(pkl.read_text())
+    assert data["students"] == [_STUDENT] and data["cookies"] == [{"name": "c", "value": "1"}]
+    assert datetime.fromisoformat(data["saved_at"]).tzinfo is not None
+
+
+def test_store_session_incomplete_drops_old_file(v, tmp_path, monkeypatch):
+    # Dziecko pominięte przez błąd okresów nie może zniknąć z danych na 6 h.
+    pkl = tmp_path / "vul.json"
+    pkl.write_text('{"stara": 1}')
+    monkeypatch.setattr(v, "VUL_PKL", str(pkl))
+    v._store_session([{"name": "c", "value": "1"}], [_STUDENT], [], complete=False)
+    assert not pkl.exists()
+    v._store_session([{"name": "c", "value": "1"}], [_STUDENT], [], complete=False)   # brak pliku: bez błędu
+    assert not pkl.exists()
+
+
+@pytest.mark.parametrize("raw", [
+    "[]",
+    json.dumps({"saved_at": "FRESH", "students": [dict(_STUDENT, city="")], "cookies": [{"name": "c", "value": "1"}]}),
+    json.dumps({"saved_at": "FRESH", "students": [{"slug": "x", "city": "m"}], "cookies": [{"name": "c", "value": "1"}]}),
+    json.dumps({"saved_at": "FRESH", "students": [_STUDENT], "cookies": [{"name": "c"}]}),
+    json.dumps({"saved_at": "FRESH", "students": [_STUDENT], "cookies": ["c"]}),
+    json.dumps({"saved_at": "FRESH", "students": "x", "cookies": [{"name": "c", "value": "1"}]}),
+])
+def test_try_reuse_cached_session_rejects_malformed_entries(v, tmp_path, monkeypatch, raw):
+    # Wcześniej: AttributeError/KeyError poza try -> koniec procesu i pętla restartów.
+    _write_session(tmp_path, monkeypatch, v, None, raw.replace("FRESH", _fresh()))
+    monkeypatch.setattr(v, "_probe_dziennik_session", lambda *a: pytest.fail("probe mimo złego cache"))
+    assert v._try_reuse_cached_session() is None
+
+
+@pytest.mark.parametrize("hours_ago, due", [(1, False), (30, True)])
+def test_retention_due_naive_marker(v, tmp_path, monkeypatch, hours_ago, due):
+    marker = tmp_path / "marker"
+    marker.write_text((datetime.now(timezone.utc) - timedelta(hours=hours_ago)).replace(tzinfo=None).isoformat())
+    monkeypatch.setattr(v, "RETENTION_MARKER_PATH", str(marker))
+    assert v._retention_due() is due       # wcześniej TypeError -> koniec procesu
+
+
+def test_main_loop_survives_unexpected_cycle_error(v, monkeypatch, published):
+    real_asyncio = asyncio
+    events, reuse_calls = [], []
+
+    class _Event(real_asyncio.Event):
+        def __init__(self):
+            super().__init__()
+            events.append(self)
+
+    async def fake_wait_for(aw, timeout):
+        if timeout == 10:      # przerwa między cyklami bez czekania
+            aw.close()
+            await real_asyncio.sleep(0)
+            if events and events[0].is_set():
+                return None
+            raise real_asyncio.TimeoutError
+        return await real_asyncio.wait_for(aw, timeout)
+
+    def reuse(**_):
+        reuse_calls.append(1)
+        if len(reuse_calls) == 1:
+            raise RuntimeError("uszkodzony plik")
+        events[0].set()        # drugi cykl doszedł do logowania: proces żyje, kończymy
+        return None
+
+    async def anoop(*a, **k):
+        return None
+
+    proxy = SimpleNamespace(Event=_Event, wait_for=fake_wait_for, to_thread=real_asyncio.to_thread,
+                            get_running_loop=real_asyncio.get_running_loop,
+                            TimeoutError=real_asyncio.TimeoutError, gather=real_asyncio.gather)
+    monkeypatch.setattr(v, "asyncio", proxy)
+    monkeypatch.setattr(v, "CONFIG", {**v.CONFIG, "provider": "eduvulcan"})
+    monkeypatch.setattr(v, "MOBILE_API", False)
+    monkeypatch.setattr(v, "_test_mode", True)
+    monkeypatch.setattr(v, "_cycle_wait", lambda mobile: 20)
+    monkeypatch.setattr(v, "_kanal_stop", v.threading.Event())
+    monkeypatch.setattr(v, "_try_reuse_cached_session", reuse)
+    monkeypatch.setattr(v, "run_diary_auth", lambda: (None, None, None))
+    for name in ("_become_child_subreaper", "_log_timezone_info", "copy_resources", "run_setup_ui",
+                 "start_message_channel"):
+        monkeypatch.setattr(v, name, lambda *a, **k: None)
+    for name in ("wait_for_ha_api", "restore_entities_from_cache", "_run_size_monitor", "check_and_restore",
+                 "_run_retention_if_due"):
+        monkeypatch.setattr(v, name, anoop)
+    statuses = []
+    orig = v.publish_sensor
+
+    async def status_spy(ha, entity, state, name, attrs):
+        statuses.append((entity, state, attrs.get("error")))
+        return await orig(ha, entity, state, name, attrs)
+    monkeypatch.setattr(v, "publish_sensor", status_spy)
+
+    real_asyncio.run(real_asyncio.wait_for(v.main_loop(), 10))
+    assert len(reuse_calls) == 2
+    assert statuses[0] == ("sensor.vultron_status", "error", "Błąd cyklu - ponowna próba w następnym cyklu")
+
+
+@pytest.mark.parametrize("body, expected", [
+    ('{"AccessToken":"SEKRET","Login":"zostaje"}', '{"AccessToken":"***","Login":"zostaje"}'),
+    ('{"token" : "SEKRET"}', '{"token" : "***"}'),
+    ('{"Password":"SEKRET","totp_secret":"SEKRET"}', '{"Password":"***","totp_secret":"***"}'),
+    ('{"CertificatePem":"SEKRET","PrivateKey":"SEKRET"}', '{"CertificatePem":"***","PrivateKey":"***"}'),
+    ('Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl koniec', 'Bearer ***JWT*** koniec'),
+    ('<input name="__RequestVerificationToken" type="hidden" value="SEKRET" />',
+     '<input name="__RequestVerificationToken" type="hidden" value="***" />'),
+    ('<input value="SEKRET" type="hidden" name="__RequestVerificationToken" />',
+     '<input value="***" type="hidden" name="__RequestVerificationToken" />'),
+    ('<input name="Szukaj" value="zostaje" />', '<input name="Szukaj" value="zostaje" />'),
+    ('{"globalKeySkrzynka":"zostaje","tokenizer":"zostaje"}', '{"globalKeySkrzynka":"zostaje","tokenizer":"zostaje"}'),
+])
+def test_body_for_log_hides_secrets(v, body, expected):
+    assert v._body_for_log(body) == expected
+
+
+@pytest.mark.parametrize("raw, ok", [
+    ('{"id": 2, "type": "result", "success": true}', True),
+    ('{"id": 2, "type": "result", "success": false, "error": {"code": "unauthorized"}}', False),
+    ('[]', False), ('nie json', False), (None, False), ('', False),
+])
+def test_ws_result_ok(v, raw, ok):
+    assert v._ws_result_ok(raw) is ok
+
+
+def test_publish_sensor_sync_logs_http_error(v, monkeypatch, caplog):
+    monkeypatch.setattr(v, "_sent_hashes", {})
+    monkeypatch.setattr(v, "_save_to_cache", lambda *a: None)
+    monkeypatch.setattr(v.httpx, "post", lambda *a, **k: httpx.Response(401, text="401: Unauthorized"))
+    with caplog.at_level("ERROR", logger=v.logger.name):
+        v.publish_sensor_sync("sensor.test", 1, "Test")
+    assert "HTTP 401 @ sensor.test" in caplog.text
+    assert "sensor.test" not in v._sent_hashes
