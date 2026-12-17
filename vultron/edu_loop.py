@@ -294,153 +294,164 @@ async def run(stop_event: asyncio.Event) -> None:
                 continue
 
             logger.info("=== CYKL START ===")
+            # Osłona cyklu: nieoczekiwany wyjątek (np. uszkodzony plik) nie kończy
+            # procesu, tylko ten cykl. os._exit przy zawieszeniach zostaje.
+            try:
 
-            await check_and_restore(ha)
+                await check_and_restore(ha)
 
-            # API mobilne (opcja mobile_api): dane bez przeglądarki. "web" albo
-            # "relogin" = zwykły cykl stron WWW (relogin: z logowaniem przeglądarką,
-            # które rejestruje urządzenie).
-            mobile_state = "web"
-            if MOBILE_API:
-                try:
-                    # Limit całego cyklu; po nim (TimeoutError) cykl idzie przez strony WWW.
-                    mobile_state = await asyncio.wait_for(_mobile_cycle(ha), timeout=900)
-                except Exception as e:
-                    logger.error("[MOBILE] Cykl API mobilnego nieudany (%s) - ten cykl przez strony WWW.", e,
-                                 exc_info=True)
-                    mobile_state = "web"
-
-            if mobile_state == "ok":
-                login_ok = True
-                auth_fail_streak = 0
-                last_success = datetime.now().isoformat(timespec="seconds")
-                await _publish_status(ha, "ok", "", last_success)
-            else:
-                # Najpierw tanio (httpx) sprawdzamy, czy zapisana sesja (VUL_PKL) działa -
-                # wtedy pomijamy Chromium. Funkcja zwraca krotkę albo None.
-                # Urządzenie API mobilnego unieważnione: zapisanej sesji nie używamy, bo
-                # nową rejestrację robi tylko logowanie przez przeglądarkę.
-                cached_session = (None if mobile_state == "relogin"
-                                  else await asyncio.to_thread(_try_reuse_cached_session))
-                students, przedszkolaki, cookies = cached_session if cached_session else (None, None, None)
-
-                # Sukces = cookies oraz uczniowie LUB przedszkolaki (rodzina może mieć
-                # tylko przedszkolaka).
-                login_ok = bool(cookies) and bool(students or przedszkolaki)
-                rejected_now = False
-
-                if login_ok:
-                    logger.info("--> Logowanie poprzez COOKIES - OK")
-                    logger.info("=== Reużyto zapisanej sesji – logowanie Selenium pominięte w tym cyklu ===")
-                else:
-                    logger.info("--> Logowanie poprzez COOKIES - NO - USE CHROMIUM")
+                # API mobilne (opcja mobile_api): dane bez przeglądarki. "web" albo
+                # "relogin" = zwykły cykl stron WWW (relogin: z logowaniem przeglądarką,
+                # które rejestruje urządzenie).
+                mobile_state = "web"
+                if MOBILE_API:
                     try:
-                        students, przedszkolaki, cookies = await asyncio.wait_for(
-                            asyncio.to_thread(run_diary_auth), timeout=600
-                        )
-                    except LoginRejected:
-                        # Jedyny powód trwałego zatrzymania: nie wysyłamy w kółko złego hasła.
-                        students, przedszkolaki, cookies = None, None, None
-                        rejected_now = True
-                        login_rejected_streak += 1
-                        if login_rejected_streak >= LOGIN_REJECTED_STOP_AFTER:
-                            logger.critical(
-                                "!!! Logowanie odrzucone %d razy z rzędu - zatrzymuję dodatek, żeby nie "
-                                "zablokować konta. Sprawdź login, hasło i totp_secret (jeśli używasz 2FA) w konfiguracji i zaloguj się "
-                                "ręcznie na eduvulcan.pl, potem uruchom dodatek ponownie. !!!",
-                                login_rejected_streak,
-                            )
-                            await _publish_status(ha, "authentication_error",
-                                                  "Logowanie odrzucone przez eduVULCAN - sprawdź login, hasło i totp_secret",
-                                                  last_success)
-                            if not IS_ADDON:
-                                # Docker: wyjście z procesu = restart przez
-                                # "restart: unless-stopped" i licznik od zera, czyli
-                                # kolejne złe hasła. Czekamy bezczynnie na SIGTERM
-                                # (docker compose restart/stop po poprawie danych).
-                                logger.critical(
-                                    "!!! Docker: kontener zostaje uruchomiony, ale bez logowania. Popraw "
-                                    "data/options.json i zrób: docker compose restart !!!"
-                                )
-                                await stop_event.wait()
-                            # Zatrzymanie przez stop_event (bez sys.exit() w coroutine).
-                            stop_event.set()
-                            break
-                        logger.warning("[AUTH] Logowanie odrzucone (%d/%d) - jeszcze jedna próba w następnym cyklu.",
-                                       login_rejected_streak, LOGIN_REJECTED_STOP_AFTER)
-                    except asyncio.TimeoutError:
-                        # Wątku Selenium nie da się przerwać, a Python przy zamykaniu
-                        # czeka na jego join - zostaje twarde zakończenie procesu
-                        # (Supervisor HA zrestartuje dodatek).
-                        logger.critical(
-                            "!!! Logowanie (Selenium) nie zakończyło się w ciągu 10 minut - "
-                            "prawdopodobne zawieszenie chromedrivera. Wymuszam twarde "
-                            "zakończenie procesu, aby Supervisor zrestartował dodatek. !!!"
-                        )
-                        os._exit(1)
+                        # Limit całego cyklu; po nim (TimeoutError) cykl idzie przez strony WWW.
+                        mobile_state = await asyncio.wait_for(_mobile_cycle(ha), timeout=900)
                     except Exception as e:
-                        logger.error("Nieoczekiwany błąd podczas logowania: %s", e)
-                        students, przedszkolaki, cookies = None, None, None
+                        logger.error("[MOBILE] Cykl API mobilnego nieudany (%s) - ten cykl przez strony WWW.", e,
+                                     exc_info=True)
+                        mobile_state = "web"
 
-                    login_ok = bool(cookies) and bool(students or przedszkolaki)
-
-                # Backoff liczy nieudane pełne logowania; każdy sukces zeruje liczniki.
-                if login_ok:
+                if mobile_state == "ok":
+                    login_ok = True
                     auth_fail_streak = 0
-                    login_rejected_streak = 0
-                else:
-                    auth_fail_streak += 1
-                    await _publish_status(
-                        ha, "error",
-                        "Logowanie odrzucone - ponowna próba w następnym cyklu" if rejected_now
-                        else "Logowanie nieudane - ponowna próba w następnym cyklu",
-                        last_success,
-                    )
-
-                if login_ok:
-                    # Sygnał zatrzymania sprawdzamy między etapami, żeby SIGTERM nie
-                    # czekał do końca cyklu.
-                    if stop_event.is_set():
-                        logger.info("Otrzymano sygnał zatrzymania – przerywam cykl.")
-                        break
-
-                    await _in_source("WWW", sync_diary_data(students, cookies))
-
-                    if przedszkolaki:
-                        await _in_source("WWW", sync_przedszkole_data(przedszkolaki, cookies))
-
-                    if stop_event.is_set():
-                        logger.info("Otrzymano sygnał zatrzymania – pomijam wiadomości.")
-                        break
-
-                    try:
-                        await asyncio.wait_for(
-                            _in_source("WWW", asyncio.to_thread(run_messages_sync, students)), timeout=600
-                        )
-                        mess_timeouts = 0
-                    except asyncio.TimeoutError:
-                        # Wątek po timeoucie działa dalej i zajmuje slot puli to_thread;
-                        # po 3 takich z rzędu wymuszamy restart, zanim pula się wyczerpie.
-                        mess_timeouts += 1
-                        logger.error(
-                            "[MESS] Synchronizacja wiadomości przekroczyła 10 minut – "
-                            "pomijam (%d z rzędu).", mess_timeouts
-                        )
-                        if mess_timeouts >= 3:
-                            logger.critical(
-                                "!!! Trzeci z rzędu timeout synchronizacji wiadomości – "
-                                "wymuszam restart dodatku, aby nie wyczerpać puli wątków. !!!"
-                            )
-                            os._exit(1)
-
                     last_success = datetime.now().isoformat(timespec="seconds")
                     await _publish_status(ha, "ok", "", last_success)
+                else:
+                    # Najpierw tanio (httpx) sprawdzamy, czy zapisana sesja (VUL_PKL) działa -
+                    # wtedy pomijamy Chromium. Funkcja zwraca krotkę albo None.
+                    # Urządzenie API mobilnego unieważnione: zapisanej sesji nie używamy, bo
+                    # nową rejestrację robi tylko logowanie przez przeglądarkę.
+                    cached_session = (None if mobile_state == "relogin"
+                                      else await asyncio.to_thread(_try_reuse_cached_session))
+                    students, przedszkolaki, cookies = cached_session if cached_session else (None, None, None)
 
-            if stop_event.is_set():
-                break
+                    # Sukces = cookies oraz uczniowie LUB przedszkolaki (rodzina może mieć
+                    # tylko przedszkolaka).
+                    login_ok = bool(cookies) and bool(students or przedszkolaki)
+                    rejected_now = False
 
-            await _run_size_monitor(ha)
-            await _run_retention_if_due()
+                    if login_ok:
+                        logger.info("--> Logowanie poprzez COOKIES - OK")
+                        logger.info("=== Reużyto zapisanej sesji – logowanie Selenium pominięte w tym cyklu ===")
+                    else:
+                        logger.info("--> Logowanie poprzez COOKIES - NO - USE CHROMIUM")
+                        try:
+                            students, przedszkolaki, cookies = await asyncio.wait_for(
+                                asyncio.to_thread(run_diary_auth), timeout=600
+                            )
+                        except LoginRejected:
+                            # Jedyny powód trwałego zatrzymania: nie wysyłamy w kółko złego hasła.
+                            students, przedszkolaki, cookies = None, None, None
+                            rejected_now = True
+                            login_rejected_streak += 1
+                            if login_rejected_streak >= LOGIN_REJECTED_STOP_AFTER:
+                                logger.critical(
+                                    "!!! Logowanie odrzucone %d razy z rzędu - zatrzymuję dodatek, żeby nie "
+                                    "zablokować konta. Sprawdź login, hasło i totp_secret (jeśli używasz 2FA) w konfiguracji i zaloguj się "
+                                    "ręcznie na eduvulcan.pl, potem uruchom dodatek ponownie. !!!",
+                                    login_rejected_streak,
+                                )
+                                await _publish_status(ha, "authentication_error",
+                                                      "Logowanie odrzucone przez eduVULCAN - sprawdź login, hasło i totp_secret",
+                                                      last_success)
+                                if not IS_ADDON:
+                                    # Docker: wyjście z procesu = restart przez
+                                    # "restart: unless-stopped" i licznik od zera, czyli
+                                    # kolejne złe hasła. Czekamy bezczynnie na SIGTERM
+                                    # (docker compose restart/stop po poprawie danych).
+                                    logger.critical(
+                                        "!!! Docker: kontener zostaje uruchomiony, ale bez logowania. Popraw "
+                                        "data/options.json i zrób: docker compose restart !!!"
+                                    )
+                                    await stop_event.wait()
+                                # Zatrzymanie przez stop_event (bez sys.exit() w coroutine).
+                                stop_event.set()
+                                break
+                            logger.warning("[AUTH] Logowanie odrzucone (%d/%d) - jeszcze jedna próba w następnym cyklu.",
+                                           login_rejected_streak, LOGIN_REJECTED_STOP_AFTER)
+                        except asyncio.TimeoutError:
+                            # Wątku Selenium nie da się przerwać, a Python przy zamykaniu
+                            # czeka na jego join - zostaje twarde zakończenie procesu
+                            # (Supervisor HA zrestartuje dodatek).
+                            logger.critical(
+                                "!!! Logowanie (Selenium) nie zakończyło się w ciągu 10 minut - "
+                                "prawdopodobne zawieszenie chromedrivera. Wymuszam twarde "
+                                "zakończenie procesu, aby Supervisor zrestartował dodatek. !!!"
+                            )
+                            os._exit(1)
+                        except Exception as e:
+                            logger.error("Nieoczekiwany błąd podczas logowania: %s", e)
+                            students, przedszkolaki, cookies = None, None, None
+
+                        login_ok = bool(cookies) and bool(students or przedszkolaki)
+
+                    # Backoff liczy nieudane pełne logowania; każdy sukces zeruje liczniki.
+                    if login_ok:
+                        auth_fail_streak = 0
+                        login_rejected_streak = 0
+                    else:
+                        auth_fail_streak += 1
+                        await _publish_status(
+                            ha, "error",
+                            "Logowanie odrzucone - ponowna próba w następnym cyklu" if rejected_now
+                            else "Logowanie nieudane - ponowna próba w następnym cyklu",
+                            last_success,
+                        )
+
+                    if login_ok:
+                        # Sygnał zatrzymania sprawdzamy między etapami, żeby SIGTERM nie
+                        # czekał do końca cyklu.
+                        if stop_event.is_set():
+                            logger.info("Otrzymano sygnał zatrzymania – przerywam cykl.")
+                            break
+
+                        await _in_source("WWW", sync_diary_data(students, cookies))
+
+                        if przedszkolaki:
+                            await _in_source("WWW", sync_przedszkole_data(przedszkolaki, cookies))
+
+                        if stop_event.is_set():
+                            logger.info("Otrzymano sygnał zatrzymania – pomijam wiadomości.")
+                            break
+
+                        try:
+                            await asyncio.wait_for(
+                                _in_source("WWW", asyncio.to_thread(run_messages_sync, students)), timeout=600
+                            )
+                            mess_timeouts = 0
+                        except asyncio.TimeoutError:
+                            # Wątek po timeoucie działa dalej i zajmuje slot puli to_thread;
+                            # po 3 takich z rzędu wymuszamy restart, zanim pula się wyczerpie.
+                            mess_timeouts += 1
+                            logger.error(
+                                "[MESS] Synchronizacja wiadomości przekroczyła 10 minut – "
+                                "pomijam (%d z rzędu).", mess_timeouts
+                            )
+                            if mess_timeouts >= 3:
+                                logger.critical(
+                                    "!!! Trzeci z rzędu timeout synchronizacji wiadomości – "
+                                    "wymuszam restart dodatku, aby nie wyczerpać puli wątków. !!!"
+                                )
+                                os._exit(1)
+
+                        last_success = datetime.now().isoformat(timespec="seconds")
+                        await _publish_status(ha, "ok", "", last_success)
+
+                if stop_event.is_set():
+                    break
+
+                await _run_size_monitor(ha)
+                await _run_retention_if_due()
+            except Exception as e:
+                logger.error("Nieoczekiwany błąd cyklu - ponowna próba w następnym cyklu: %s", e, exc_info=True)
+                login_ok = False
+                mobile_state = "web"
+                try:
+                    await _publish_status(ha, "error", "Błąd cyklu - ponowna próba w następnym cyklu", last_success)
+                except Exception as status_err:
+                    logger.debug("Nie udało się opublikować statusu: %s", status_err)
 
             now_after = datetime.now()
             wd_after = now_after.weekday()

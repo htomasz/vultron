@@ -481,9 +481,9 @@ def local_date(value: object) -> str:
     text = str(value or "")
     try:
         dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
-    except ValueError:
+        return (dt.astimezone() if dt.tzinfo else dt).date().isoformat()
+    except (ValueError, OverflowError):   # Overflow: daty graniczne .NET (0001/9999)
         return api_date(value)
-    return (dt.astimezone() if dt.tzinfo else dt).date().isoformat()
 
 
 def web_remarks(notes: list[dict]) -> list[dict]:

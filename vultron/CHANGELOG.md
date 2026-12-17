@@ -10,6 +10,17 @@
 - **Testy i narzędzia:** golden master eduVULCAN i API mobilnego, zamrożenie ścieżki GPE, test startu i zatrzymania z atrapą HA (dodatek, Docker, GPE), test pętli cykli (odrzucone hasło, backoff), testy odporności na złe odpowiedzi API i kalendarza HA, `scripts/ci-local.sh` (wszystkie kontrole jak w CI).
 - Zawiera też wszystkie zmiany z 8.1.6–8.1.11 (niżej).
 
+## **8.10.0 - Ohnosecond** — 2026-12-17
+- **Dziecko nie znika z danych po błędzie eduVULCAN** — gdy eduVULCAN nie zwrócił okresów klasyfikacyjnych jednego dziecka (błąd albo strona przerwy technicznej), to dziecko wypadało z zapisanej sesji i przez kilka godzin nie miało ocen, planu ani wiadomości, bez żadnego błędu w logu. Teraz pozostałe dzieci synchronizują się normalnie, a w następnym cyklu jest pełne logowanie. Strona przerwy technicznej zamiast okresów nie przerywa już logowania wszystkich dzieci.
+- **Odporność:** nieoczekiwany błąd w cyklu (np. uszkodzony plik sesji albo znacznik czyszczenia bazy) kończy tylko ten cykl (`sensor.vultron_status` = `error`), a nie cały dodatek. Uszkodzony plik sesji oznacza pełne logowanie zamiast awarii przy każdym starcie.
+- **Docker:** `log_level: null` w `options.json` nie zatrzymuje startu (używany jest poziom domyślny).
+- **Wydajność:** zapis pamięci podręcznej encji (SQLite) w osobnym wątku, więc wolna karta SD nie wstrzymuje publikacji pozostałych sensorów.
+- **Bezpieczeństwo logów:** tryb `trace` ukrywa w odpowiedziach tokeny, hasła, certyfikaty, ciągi JWT i token formularza, a adresy loguje bez parametrów zapytania.
+- **Diagnostyka:** błąd HTTP przy publikacji sensora wiadomości i nieudana rejestracja karty Lovelace trafiają do logu.
+- **Odporność: ucięte emoji w danych z eduVULCAN** — tekst z samotną połówką emoji (np. obcięty po stronie serwera) nie przerywa już zapisu całej sekcji do bazy; ten znak zostaje zastąpiony przez „�”.
+- **GPE: zły wpis psuje tylko swoją sekcję** — pusty (`null`) albo nietypowy element listy w odpowiedzi GPE (oceny, frekwencja, statystyki, terminarz) daje błąd tej sekcji w `sensor.vultron_gdansk_status`, zamiast przerywać cały odczyt GPE.
+- **API mobilne: nietypowe daty i okresy** — daty graniczne (0001-01-01, 9999-12-31) ze strefą czasową nie wywracają już ocen, a nieoczekiwane pole `Periods` nie wywraca okresów i statystyk frekwencji.
+- **Testy: fuzzing** — ClusterFuzzLite z harnessami atheris dla parserów GPE i API mobilnego (`fuzz/`), uruchamiany przy każdym PR.
 ## **8.2.7 - Ohnosecond** — 2026-12-15
 - **Plan lekcji (API mobilne): plakietka „Bez wspomagającego”** — z `mobile_api` nieobecność nauczyciela wspomagającego pierwszego daje teraz ten sam status `WSP` co w trybie WWW. (#123, dzięki @mateuszbanczyk za log)
 - **Plan lekcji (API mobilne): uczniowie zwolnieni / okienko → „Odwołane”** — skutek nieobecności nauczyciela prowadzącego jest odczytywany tak jak na stronie WWW, więc lekcja, na której uczniowie są zwolnieni, znów jest oznaczana jako odwołana (od 8.2.6 tylko `ClassAbsence`).

@@ -471,3 +471,24 @@ def test_meetings_are_published_from_fixture(monkeypatch):
     assert (second["data"], second["godzina"]) == ("2019-09-06", "16:30")
     assert "Kowalski Mieczysław" not in second["opis"]  # lista obecnych nie trafia do encji
     assert meetings.attrs["provider"] == "gdansk"
+
+
+def test_null_w_liscie_psuje_tylko_swoja_sekcje(monkeypatch):
+    # {"Frekwencje": [null]} dawał AttributeError, który section() przepuszczał:
+    # przepadał cały odczyt GPE, a nie tylko frekwencja.
+    mapping = {"UczenDziennik": "UczenDziennik.json", "UczenCache": "UczenCache.json",
+               "Oceny": "Oceny.json", "PlanZajec": "PlanLekcji.json",
+               "FrekwencjaStatystyki": "FrekwencjaStatystyki.json", "Sprawdziany": "Sprawdziany.json",
+               "Homework": "Homework.json", "UwagiIOsiagniecia": "UwagiIOsiagniecia.json",
+               "Zebrania": "Zebrania.json"}
+
+    def handler(request):
+        endpoint = request.url.path.split("/")[-2].removesuffix(".mvc")
+        data = {"Frekwencje": [None]} if endpoint == "Frekwencja" else fixture(mapping[endpoint])
+        return httpx.Response(200, json={"success": True, "data": data})
+
+    monkeypatch.setattr(gdansk, "client_for", lambda _: httpx.Client(transport=httpx.MockTransport(handler)))
+    module = gdansk.Module("https://uonetplus-uczen.edu.gdansk.pl/gdansk/test/", {}, [])
+    readings, errors, _ = gdansk.snapshot([module], None, {}, today=date(2016, 10, 3))
+    assert "Frekwencja: AttributeError" in errors
+    assert "sensor.vultron_zebrania_jan_kowalski" in {r.entity for r in readings}

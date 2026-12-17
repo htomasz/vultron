@@ -392,6 +392,9 @@ def test_local_date(monkeypatch):
         assert hebe.local_date("2026-10-03T23:30:00.1234567") == "2026-10-03"   # bez strefy: bez zmian
         assert hebe.local_date("2026-10-03") == "2026-10-03"
         assert hebe.local_date(None) == ""
+        # Daty graniczne .NET (MinValue/MaxValue): poza zakresem datetime po zmianie strefy.
+        assert hebe.local_date("0001-01-01T00:00:00+01:00") == "0001-01-01"
+        assert hebe.local_date("9999-12-31T23:59:59Z") == "9999-12-31"
     finally:
         monkeypatch.delenv("TZ")
         time.tzset()

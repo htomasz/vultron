@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import concurrent.futures
 import contextlib
 import contextvars
 import ctypes
@@ -32,6 +33,7 @@ import edu_mobile
 import edu_preschool
 import edu_school
 from edu_messages import _kanal_stop, message_id, parse_zadanie, start_message_channel
+from edu_util import _url_for_log
 
 # ────────────────────────────────────────────────
 # ZMIENNE ŚRODOWISKOWE I ŚCIEŻKI
@@ -69,7 +71,8 @@ def _read_secret(env_name: str, file_env_name: str, default_file: str) -> str:
     lepszy, bo zmiennych środowiskowych nie widać w `docker inspect`."""
     path = os.getenv(file_env_name, default_file)
     if path and os.path.isfile(path):
-        return open(path, encoding="utf-8").read().strip()
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip()
     return os.getenv(env_name, "")
 
 if IS_ADDON:
@@ -262,16 +265,33 @@ def _params_for_log(params):
     return "***"
 
 
-_RE_KEY_IN_BODY = re.compile(r'("key"\s*:\s*")[^"]*', re.IGNORECASE)
+# Pola JSON z sekretami: "key" (sesja ucznia w /api/Context), tokeny, hasła,
+# certyfikaty i klucze prywatne (API mobilne). "globalKeySkrzynka" zostaje.
+_RE_KEY_IN_BODY = re.compile(
+    r'("(?:key|[a-z_]*token|[a-z_]*secret|password|certificate[a-z_]*|private_?key)"\s*:\s*")[^"]*',
+    re.IGNORECASE)
+_RE_JWT = re.compile(r"eyJ[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]*){0,2}")
+# Token antyforgery z HTML (np. wiadomosci/App), atrybut value przed albo po name.
+_RE_FORM_TOKEN = re.compile(r'(__RequestVerificationToken"[^>]*?value=")[^"]*|'
+                            r'(value=")[^"]*("[^>]*?__RequestVerificationToken)', re.IGNORECASE)
 
 
 def _body_for_log(text: str) -> str:
-    """Odpowiedź do logu trace bez kluczy sesji uczniów (pole "key" w /api/Context)."""
-    return _RE_KEY_IN_BODY.sub(r"\1***", text)
+    """Odpowiedź do logu trace bez sekretów (klucze sesji, tokeny, JWT)."""
+    text = _RE_KEY_IN_BODY.sub(r"\1***", text)
+    text = _RE_JWT.sub("***JWT***", text)
+    return _RE_FORM_TOKEN.sub(lambda m: f"{m[1]}***" if m[1] else f"{m[2]}***{m[3]}", text)
 
 
-_raw_debug = CONFIG.get("debug", False)
-_log_level_conf = CONFIG.get("log_level", "debug" if _raw_debug else "info").lower()
+def _log_level_name(config: dict) -> str:
+    """Poziom logów z konfiguracji. Nie-tekst (np. null w options.json z Dockera,
+    bez walidacji schematu) -> wartość domyślna zamiast awarii przy starcie."""
+    default = "debug" if config.get("debug", False) else "info"
+    value = config.get("log_level", default)
+    return (value if isinstance(value, str) else default).lower()
+
+
+_log_level_conf = _log_level_name(CONFIG)
 
 if _log_level_conf == "trace":
     logger.setLevel(TRACE_LEVEL)
@@ -287,23 +307,23 @@ if _log_level_conf == "trace":
     _orig_sync_req = httpx.Client.request
 
     async def _patched_async_request(self, method, url, **kwargs):
-        logger.trace("-> [HTTP ASYNC] %s %s", method, url)
+        logger.trace("-> [HTTP ASYNC] %s %s", method, _url_for_log(str(url)))
         if "params" in kwargs:
             logger.trace("   Params: %s", _params_for_log(kwargs["params"]))
         if "json" in kwargs:
             logger.trace("   Payload: %s", kwargs["json"])
         res = await _orig_async_req(self, method, url, **kwargs)
-        logger.trace("<- [HTTP ASYNC] %s %s | Kod: %s | Odpowiedź: %s", method, url, res.status_code, _body_for_log(res.text[:1500]))
+        logger.trace("<- [HTTP ASYNC] %s %s | Kod: %s | Odpowiedź: %s", method, _url_for_log(str(url)), res.status_code, _body_for_log(res.text)[:1500])
         return res
 
     def _patched_sync_request(self, method, url, **kwargs):
-        logger.trace("-> [HTTP SYNC]  %s %s", method, url)
+        logger.trace("-> [HTTP SYNC]  %s %s", method, _url_for_log(str(url)))
         if "params" in kwargs:
             logger.trace("   Params: %s", _params_for_log(kwargs["params"]))
         if "json" in kwargs:
             logger.trace("   Payload: %s", kwargs["json"])
         res = _orig_sync_req(self, method, url, **kwargs)
-        logger.trace("<-[HTTP SYNC]  %s %s | Kod: %s | Odpowiedź: %s", method, url, res.status_code, _body_for_log(res.text[:1500]))
+        logger.trace("<-[HTTP SYNC]  %s %s | Kod: %s | Odpowiedź: %s", method, _url_for_log(str(url)), res.status_code, _body_for_log(res.text)[:1500])
         return res
 
     httpx.AsyncClient.request = _patched_async_request
@@ -392,6 +412,16 @@ def _save_to_cache(entity_id: str, state, attrs: dict) -> None:
                 if attempt == 1:
                     logger.error("Błąd zapisu do ha_cache dla %s: %s", entity_id, e)
 
+
+# Zapisy ha_cache z coroutines idą do jednego osobnego wątku: SQLite (do 30 s
+# czekania na blokadę) nie wstrzymuje pętli asyncio, a porzucone wątki z puli
+# asyncio.to_thread (timeout wiadomości) nie zajmą miejsca publikacji.
+_CACHE_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="ha-cache")
+
+
+async def _save_to_cache_async(entity_id: str, state, attrs: dict) -> None:
+    await asyncio.get_running_loop().run_in_executor(_CACHE_EXECUTOR, _save_to_cache, entity_id, state, attrs)
+
 # ────────────────────────────────────────────────
 # HA SENSOR – async publish
 # ────────────────────────────────────────────────
@@ -420,7 +450,7 @@ async def publish_sensor(
             _sent_hashes.clear()
 
     if not cache_after_success:
-        _save_to_cache(entity_id, state, attrs)
+        await _save_to_cache_async(entity_id, state, attrs)
 
     try:
         res = await client.post(
@@ -433,7 +463,7 @@ async def publish_sensor(
             logger.error("HTTP %d @ %s → %s | %s", res.status_code, entity_id, state, res.text[:200])
             return False
         if cache_after_success:
-            _save_to_cache(entity_id, state, attrs)
+            await _save_to_cache_async(entity_id, state, attrs)
         with _sent_hashes_lock:
             _sent_hashes[entity_id] = h
         logger.debug("Sensor %s → %s", entity_id, state)
@@ -479,6 +509,8 @@ def publish_sensor_sync(entity_id: str, state, friendly_name: str, extra_attrs: 
         if res.status_code in (200, 201):
             with _sent_hashes_lock:
                 _sent_hashes[entity_id] = h
+        else:
+            logger.error("HTTP %d @ %s → %s | %s", res.status_code, entity_id, state, res.text[:200])
     except Exception as exc:
         logger.warning("Błąd publish_sensor_sync %s: %s", entity_id, exc)
 
@@ -834,6 +866,19 @@ _DB_DDL =[
         PRIMARY KEY(zrodlo, key))""",
 ]
 
+def _sqlite_text(value: str) -> str:
+    """Samotny surogat UTF-16 (np. emoji ucięte po stronie .NET) -> U+FFFD.
+    Bez tego sqlite3 rzuca UnicodeEncodeError i przepada cała partia zapisu."""
+    try:
+        value.encode("utf-8")
+        return value
+    except UnicodeEncodeError:
+        return value.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+
+
+sqlite3.register_adapter(str, _sqlite_text)
+
+
 def db_connect() -> sqlite3.Connection:
     # Baza ma dane dzieci: 0600. SQLite nadaje -wal/-shm prawa pliku bazy.
     os.close(os.open(DB_PATH, os.O_RDWR | os.O_CREAT, 0o600))
@@ -1034,6 +1079,15 @@ def _resource_plan(raw: list[dict], cards: list[str], selected: set[str] | None,
     return plan
 
 
+def _ws_result_ok(raw) -> bool:
+    """True, gdy odpowiedź websocket HA to wynik z success: true."""
+    try:
+        msg = json.loads(raw)
+    except (TypeError, ValueError):
+        return False
+    return isinstance(msg, dict) and msg.get("success") is True
+
+
 def run_setup_ui(*, gdansk: bool = False) -> None:
     log = logging.getLogger("UI-SETUP")
     version = get_addon_version()
@@ -1090,7 +1144,8 @@ def run_setup_ui(*, gdansk: bool = False) -> None:
             else:
                 log.info("Usunięcie (spoza lovelace_cards): %s", card)
                 ws.send(json.dumps({"id": msg_id, "type": "lovelace/resources/delete", **payload}))
-            ws.recv()
+            if not _ws_result_ok(ws.recv()):
+                log.warning("HA nie potwierdził zmiany zasobu %s (%s).", card, action)
         log.info("Lovelace skonfigurowany.")
     except Exception as e:
         log.error("Błąd rejestracji: %s", e)

@@ -115,3 +115,23 @@ def test_retention_due_never_raises(monkeypatch, tmp_path, marker, due):
     path.write_text(marker, encoding="utf-8")
     monkeypatch.setattr(edu_loop, "RETENTION_MARKER_PATH", str(path))
     assert edu_loop._retention_due() is due
+
+
+def test_unexpected_cycle_error_does_not_stop_loop(v, monkeypatch, loop_env):
+    # Nieoczekiwany wyjątek w cyklu (np. uszkodzony plik sesji) kończy tylko ten
+    # cykl ze statusem error, a następny cykl startuje normalnie.
+    stop = real_asyncio.Event()
+    reuse_calls = []
+
+    def reuse():
+        reuse_calls.append(1)
+        if len(reuse_calls) == 1:
+            raise RuntimeError("uszkodzony plik")
+        stop.set()   # drugi cykl doszedł do logowania: pętla żyje, kończymy
+        return None
+
+    monkeypatch.setattr(edu_loop, "_try_reuse_cached_session", reuse)
+    monkeypatch.setattr(edu_loop, "run_diary_auth", lambda: (None, None, None))
+    real_asyncio.run(real_asyncio.wait_for(edu_loop.run(stop), timeout=5))
+    assert len(reuse_calls) == 2
+    assert loop_env["status"][0] == "error"

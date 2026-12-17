@@ -25,7 +25,7 @@ import edu_mobile
 import edu_preschool
 import edu_school
 import edu_util
-from conftest import patch_edu
+from conftest import edu_attr, patch_edu
 
 SRC = Path(__file__).resolve().parents[1] / "vultron" / "vultron.py"
 
@@ -1783,7 +1783,7 @@ def _fresh(hours=1.0, tz=True):
     return t.isoformat() if tz else t.replace(tzinfo=None).isoformat()
 
 
-_STUDENT = {"slug": "jan_kowalski", "city": "miasto", "domain": "eduvulcan.pl",
+_STUDENT = {"slug": "jan_kowalski", "uczen": "Jan Kowalski", "city": "miasto", "domain": "eduvulcan.pl",
             "city_cookies": {"c": "1"}, "wiadomosci_cookies": {"w": "1"}}
 
 
@@ -2399,3 +2399,141 @@ def test_lesson_status_z_api_mobilnego():
     assert edu_school._lesson_status(hw.lesson_web(raw)) == "WSP"
     raw["Substitution"].update(TeacherAbsenceReasonId=12, TeacherAbsenceEffectName="okienko")
     assert edu_school._lesson_status(hw.lesson_web(raw)) == "ODWOL"
+
+
+
+# _log_level_name: poziom logów z options.json (Docker bez walidacji schematu)
+@pytest.mark.parametrize("config, expected", [
+    ({}, "info"),
+    ({"debug": True}, "debug"),
+    ({"log_level": "TRACE"}, "trace"),
+    ({"log_level": ""}, ""),                       # jak dotąd: "" -> gałąź INFO
+    ({"log_level": None}, "info"),                 # wcześniej AttributeError przy starcie
+    ({"log_level": None, "debug": True}, "debug"),
+    ({"log_level": 5}, "info"),
+])
+def test_log_level_name(v, config, expected):
+    assert edu_attr(v, "_log_level_name")(config) == expected
+
+
+# ── feat-sec ──────────────────────────────────────────────────────────────
+
+def _periods_client(response):
+    return httpx.Client(transport=httpx.MockTransport(lambda r: response))
+
+
+@pytest.mark.parametrize("response, ok", [
+    (httpx.Response(200, json=[{"id": 1}]), True),
+    (httpx.Response(500), False),
+    (httpx.Response(200, text="<html>Przerwa techniczna</html>"), False),   # wcześniej wyjątek: logowanie wszystkich dzieci padało
+    (httpx.Response(200, json=[]), False),
+    (httpx.Response(200, json={"id": 1}), False),
+])
+def test_fetch_periods(v, response, ok):
+    with _periods_client(response) as http:
+        got = edu_attr(v, "_fetch_periods")(http, "eduvulcan.pl", "miasto", "k", "1", "Jan Kowalski")
+    assert (got == [{"id": 1}]) if ok else (got is None)
+
+
+def test_store_session_complete_writes_file(v, tmp_path, monkeypatch):
+    pkl = tmp_path / "vul.json"
+    patch_edu(monkeypatch, v, "VUL_PKL", str(pkl))
+    edu_attr(v, "_store_session")([{"name": "c", "value": "1"}], [_STUDENT], [], complete=True)
+    data = json.loads(pkl.read_text())
+    assert data["students"] == [_STUDENT] and data["cookies"] == [{"name": "c", "value": "1"}]
+    assert datetime.fromisoformat(data["saved_at"]).tzinfo is not None
+
+
+def test_store_session_incomplete_drops_old_file(v, tmp_path, monkeypatch):
+    # Dziecko pominięte przez błąd okresów nie może zniknąć z danych na 6 h.
+    pkl = tmp_path / "vul.json"
+    pkl.write_text('{"stara": 1}')
+    patch_edu(monkeypatch, v, "VUL_PKL", str(pkl))
+    edu_attr(v, "_store_session")([{"name": "c", "value": "1"}], [_STUDENT], [], complete=False)
+    assert not pkl.exists()
+    edu_attr(v, "_store_session")([{"name": "c", "value": "1"}], [_STUDENT], [], complete=False)   # brak pliku: bez błędu
+    assert not pkl.exists()
+
+
+@pytest.mark.parametrize("raw", [
+    "[]",
+    json.dumps({"saved_at": "FRESH", "students": [dict(_STUDENT, city="")], "cookies": [{"name": "c", "value": "1"}]}),
+    json.dumps({"saved_at": "FRESH", "students": [{"slug": "x", "city": "m"}], "cookies": [{"name": "c", "value": "1"}]}),
+    json.dumps({"saved_at": "FRESH", "students": [_STUDENT], "cookies": [{"name": "c"}]}),
+    json.dumps({"saved_at": "FRESH", "students": [_STUDENT], "cookies": ["c"]}),
+    json.dumps({"saved_at": "FRESH", "students": "x", "cookies": [{"name": "c", "value": "1"}]}),
+])
+def test_try_reuse_cached_session_rejects_malformed_entries(v, tmp_path, monkeypatch, raw):
+    # Wcześniej: AttributeError/KeyError poza try -> koniec procesu i pętla restartów.
+    _write_session(tmp_path, monkeypatch, v, None, raw.replace("FRESH", _fresh()))
+    patch_edu(monkeypatch, v, "_probe_dziennik_session", lambda *a: pytest.fail("probe mimo złego cache"))
+    assert edu_attr(v, "_try_reuse_cached_session")() is None
+
+
+@pytest.mark.parametrize("hours_ago, due", [(1, False), (30, True)])
+def test_retention_due_naive_marker(v, tmp_path, monkeypatch, hours_ago, due):
+    marker = tmp_path / "marker"
+    marker.write_text((datetime.now(timezone.utc) - timedelta(hours=hours_ago)).replace(tzinfo=None).isoformat())
+    patch_edu(monkeypatch, v, "RETENTION_MARKER_PATH", str(marker))
+    assert edu_attr(v, "_retention_due")() is due       # wcześniej TypeError -> koniec procesu
+
+
+@pytest.mark.parametrize("body, expected", [
+    ('{"AccessToken":"SEKRET","Login":"zostaje"}', '{"AccessToken":"***","Login":"zostaje"}'),
+    ('{"token" : "SEKRET"}', '{"token" : "***"}'),
+    ('{"Password":"SEKRET","totp_secret":"SEKRET"}', '{"Password":"***","totp_secret":"***"}'),
+    ('{"CertificatePem":"SEKRET","PrivateKey":"SEKRET"}', '{"CertificatePem":"***","PrivateKey":"***"}'),
+    ('Bearer eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl koniec', 'Bearer ***JWT*** koniec'),
+    ('<input name="__RequestVerificationToken" type="hidden" value="SEKRET" />',
+     '<input name="__RequestVerificationToken" type="hidden" value="***" />'),
+    ('<input value="SEKRET" type="hidden" name="__RequestVerificationToken" />',
+     '<input value="***" type="hidden" name="__RequestVerificationToken" />'),
+    ('<input name="Szukaj" value="zostaje" />', '<input name="Szukaj" value="zostaje" />'),
+    ('{"globalKeySkrzynka":"zostaje","tokenizer":"zostaje"}', '{"globalKeySkrzynka":"zostaje","tokenizer":"zostaje"}'),
+])
+def test_body_for_log_hides_secrets(v, body, expected):
+    assert edu_attr(v, "_body_for_log")(body) == expected
+
+
+@pytest.mark.parametrize("raw, ok", [
+    ('{"id": 2, "type": "result", "success": true}', True),
+    ('{"id": 2, "type": "result", "success": false, "error": {"code": "unauthorized"}}', False),
+    ('[]', False), ('nie json', False), (None, False), ('', False),
+])
+def test_ws_result_ok(v, raw, ok):
+    assert edu_attr(v, "_ws_result_ok")(raw) is ok
+
+
+def test_publish_sensor_sync_logs_http_error(v, monkeypatch, caplog):
+    patch_edu(monkeypatch, v, "_sent_hashes", {})
+    patch_edu(monkeypatch, v, "_save_to_cache", lambda *a: None)
+    monkeypatch.setattr(v.httpx, "post", lambda *a, **k: httpx.Response(401, text="401: Unauthorized"))
+    with caplog.at_level("ERROR", logger=v.logger.name):
+        edu_attr(v, "publish_sensor_sync")("sensor.test", 1, "Test")
+    assert "HTTP 401 @ sensor.test" in caplog.text
+    assert "sensor.test" not in v._sent_hashes
+
+
+def test_publish_sensor_writes_cache_off_event_loop(v, monkeypatch):
+    threads = []
+    patch_edu(monkeypatch, v, "_sent_hashes", {})
+    patch_edu(monkeypatch, v, "_save_to_cache", lambda e, s, a: threads.append(v.threading.current_thread().name))
+
+    async def go():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200))) as ha:
+            assert await v.publish_sensor(ha, "sensor.test", 1, "Test")
+            assert await v.publish_sensor(ha, "sensor.test2", 1, "Test", cache_after_success=True)
+    asyncio.run(go())
+    assert len(threads) == 2 and all(t.startswith("ha-cache") for t in threads)
+
+
+def test_samotny_surogat_z_api_nie_przerywa_zapisu_do_bazy(v, db):
+    # .NET (UTF-16) potrafi uciąć emoji w połowie; json.loads przepuszcza "\ud83d",
+    # a sqlite3 przy kodowaniu do UTF-8 rzucał UnicodeEncodeError dla całej partii.
+    tresc = json.loads('{"t": "Wycieczka \\ud83d do muzeum"}')["t"]
+    db.execute("CREATE TABLE t (a TEXT)")
+    db.executemany("INSERT INTO t VALUES (?)", [(tresc,), ("Poprawny 😀",)])
+    zapisane = [r[0] for r in db.execute("SELECT a FROM t ORDER BY rowid")]
+    assert zapisane == ["Wycieczka \ufffd do muzeum", "Poprawny 😀"]
+    kept, pominiete = edu_attr(v, "_fit_attr_list")([{"tresc": zapisane[0]}])
+    assert (len(kept), pominiete) == (1, 0)

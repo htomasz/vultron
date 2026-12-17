@@ -465,6 +465,51 @@ def _save_error_screenshot(driver) -> str:
         return "(nie udało się zapisać zrzutu)"
 
 
+def _fetch_periods(session: httpx.Client, domain: str, city: str, key, id_dz: str,
+                   uczen) -> list | None:
+    """Okresy klasyfikacyjne ucznia; None przy kodzie != 200 albo złym formacie
+    (też HTML zamiast JSON, np. przerwa techniczna). Błąd sieci idzie wyżej."""
+    res = session.get(
+        f"https://uczen.{domain}/{city}/api/OkresyKlasyfikacyjne",
+        params={"key": key, "idDziennik": id_dz}
+    )
+    if res.status_code != 200:
+        logger.warning("Brak okresów dla: %s", uczen)
+        return None
+    try:
+        okresy = res.json()
+    except ValueError:
+        okresy = None
+    if not isinstance(okresy, list) or not okresy:
+        logger.warning("Nieoczekiwany format okresów dla: %s", uczen)
+        return None
+    return okresy
+
+
+def _store_session(cookies: list, students: list, przedszkolaki: list, complete: bool) -> None:
+    """Zapis sesji do VUL_PKL. Niepełna lista dzieci (błąd okresów) nie jest
+    zapisywana, a stary plik znika: inaczej dziecko wypadałoby z danych na czas
+    ważności sesji (SESSION_CACHE_MAX_AGE_HOURS) bez żadnego błędu."""
+    if not complete:
+        logger.warning("[AUTH] Nie wszystkie dzieci zostały wczytane - sesji nie zapisuję, "
+                       "w następnym cyklu pełne logowanie.")
+        try:
+            os.remove(VUL_PKL)
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            logger.warning("[AUTH] Nie udało się usunąć starej sesji: %s", e)
+        return
+    # "saved_at" (UTC) pozwala _try_reuse_cached_session ocenić wiek
+    # cache; mtime pliku psuje np. przywracanie kopii zapasowej.
+    _write_private_json(VUL_PKL, {
+        "saved_at": datetime.now(timezone.utc).isoformat(),
+        "cookies": cookies,
+        "students": students,
+        "przedszkolaki": przedszkolaki,
+    })
+
+
 def run_diary_auth() -> tuple[list | None, list | None, list | None]:
     driver = None
     session = httpx.Client(timeout=15)
@@ -681,6 +726,7 @@ def run_diary_auth() -> tuple[list | None, list | None, list | None]:
             students: list[dict] = []
             przedszkolaki: list[dict] = []
             seen_slugs: set = set()
+            periods_failed = False   # dziecko pominięte przez błąd okresów (przejściowy)
 
             for link in diary_links:
                 # href pochodzi ze strony Vulcana, więc przed nawigacją wymagamy
@@ -792,21 +838,10 @@ def run_diary_auth() -> tuple[list | None, list | None, list | None]:
                         logger.info("[AUTH] Przedszkolak: %s (%s @ %s)", u.get("uczen"), city, domain)
                         continue
 
-                    res = session.get(
-                        f"https://uczen.{domain}/{city}/api/OkresyKlasyfikacyjne",
-                        params={"key": key, "idDziennik": id_dz}
-                    )
-                    if res.status_code != 200:
-                        logger.warning("Brak okresów dla: %s", u.get("uczen"))
-                        continue
-
                     # Zła odpowiedź jednego ucznia pomija tylko jego, nie całe logowanie.
-                    try:
-                        okresy = res.json()
-                    except ValueError:
-                        okresy = None
-                    if not isinstance(okresy, list) or not okresy:
-                        logger.warning("Nieoczekiwany format okresów dla: %s", u.get("uczen"))
+                    okresy = _fetch_periods(session, domain, city, key, id_dz, u.get("uczen"))
+                    if okresy is None:
+                        periods_failed = True
                         continue
                     curr_p = _current_period(okresy)
 
@@ -831,14 +866,7 @@ def run_diary_auth() -> tuple[list | None, list | None, list | None]:
             # 2FA: /api/ap przed 2FA odsyła na ekran kodu.
             if MOBILE_API:
                 _mobile_api_probe(driver)
-            # "saved_at" (UTC) pozwala _try_reuse_cached_session ocenić wiek
-            # cache; mtime pliku psuje np. przywracanie kopii zapasowej.
-            _write_private_json(VUL_PKL, {
-                "saved_at": datetime.now(timezone.utc).isoformat(),
-                "cookies": cookies,
-                "students": students,
-                "przedszkolaki": przedszkolaki,
-            })
+            _store_session(cookies, students, przedszkolaki, complete=not periods_failed)
 
             logger.info("[AUTH] Szkoła uczniów: %d", len(students))
             logger.info("[AUTH] Przedszkolaków: %d", len(przedszkolaki))
@@ -890,6 +918,9 @@ def _try_reuse_cached_session(quiet: bool = False) -> tuple[list, list, list] | 
     except Exception as e:
         logger.debug("[SESJA] Nie udało się odczytać cache sesji (%s): %s", VUL_PKL, e)
         return None
+    if not isinstance(cache, dict):
+        logger.debug("[SESJA] Cache sesji nie jest obiektem JSON - ignoruję.")
+        return None
 
     saved_at_raw = cache.get("saved_at")
     if not saved_at_raw:
@@ -917,6 +948,15 @@ def _try_reuse_cached_session(quiet: bool = False) -> tuple[list, list, list] | 
     # Sama pusta lista uczniów jest OK (rodzina może mieć tylko przedszkolaka);
     # cache jest bezużyteczny dopiero, gdy brak obu kategorii dzieci.
     if (not students and not przedszkolaki) or not cookies:
+        return None
+    # Uszkodzony plik nie może wywrócić synchronizacji (s["city"], c["name"]):
+    # wtedy pełne logowanie.
+    if not (isinstance(students, list) and isinstance(przedszkolaki, list) and isinstance(cookies, list)
+            and all(isinstance(c, dict) and "name" in c and "value" in c for c in cookies)
+            and all(isinstance(st, dict) and isinstance(st.get("slug"), str)
+                    and isinstance(st.get("uczen"), str) and isinstance(st.get("city"), str)
+                    and st["city"] for st in (*students, *przedszkolaki))):
+        logger.debug("[SESJA] Cache sesji w złym formacie - ignoruję.")
         return None
 
     # Jedna weryfikacja na parę (domena, miasto) - dzieci z tego samego miasta

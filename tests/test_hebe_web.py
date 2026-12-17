@@ -429,3 +429,12 @@ def test_lesson_web_skutek_nieobecnosci_prowadzacego():
         TeacherAbsenceReasonId=12, TeacherAbsenceEffectName="Uczniowie zwolnieni do domu")))
     assert w["zmiany"] == [{"zmiana": 2, "typProwadzacego": 0,
                             "informacjeNieobecnosc": "Uczniowie zwolnieni do domu"}]
+
+
+def test_periods_nie_lista_nie_wywraca_mostu():
+    # "Periods": 5 dawało TypeError, którego respond() nie łapał (tylko HebeError).
+    assert hw.periods_web(_account(Periods=5)) == []
+    account = _account(Periods=5)
+    b = hw.PupilBridge(FakeHebe({}), hebe.pupil_from_account(account), account, TODAY)
+    assert b.respond("/x/api/OkresyKlasyfikacyjne", {}).status_code == 200
+    assert b.respond("/x/api/Przedmioty", {}).status_code == 200

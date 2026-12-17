@@ -62,7 +62,8 @@ def _subject(record: dict) -> str:
 
 def periods_web(account: dict) -> list[dict]:
     """Okresy bieżącego roku (ten sam poziom co okres bieżący) jak /api/OkresyKlasyfikacyjne."""
-    periods = [p for p in (account.get("Periods") or []) if isinstance(p, dict)]
+    raw = account.get("Periods")
+    periods = [p for p in raw if isinstance(p, dict)] if isinstance(raw, list) else []
     current = next((p for p in periods if p.get("Current") is True), None)
     if current is None:
         return []
@@ -354,7 +355,8 @@ class PupilBridge:
 
     def _year(self) -> tuple[date, date, list[tuple[int, date, date]]]:
         """Początek i koniec roku szkolnego oraz okresy (z okresów bieżącego poziomu)."""
-        periods = [p for p in (self.account.get("Periods") or []) if isinstance(p, dict)]
+        raw = self.account.get("Periods")
+        periods = [p for p in raw if isinstance(p, dict)] if isinstance(raw, list) else []
         current = next((p for p in periods if p.get("Current") is True), None)
         ranges = []
         for p in periods:
