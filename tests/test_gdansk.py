@@ -492,3 +492,27 @@ def test_null_w_liscie_psuje_tylko_swoja_sekcje(monkeypatch):
     readings, errors, _ = gdansk.snapshot([module], None, {}, today=date(2016, 10, 3))
     assert "Frekwencja: AttributeError" in errors
     assert "sensor.vultron_zebrania_jan_kowalski" in {r.entity for r in readings}
+
+
+def test_odrzucony_html_psuje_tylko_swoja_sekcje(monkeypatch):
+    # bs4.ParserRejectedMarkup (stary parser HTML Pythona, fuzzing w CI) nie jest
+    # ValueError: section() go przepuszczał i przepadał cały odczyt GPE.
+    mapping = {"UczenDziennik": "UczenDziennik.json", "UczenCache": "UczenCache.json",
+               "Oceny": "Oceny.json", "PlanZajec": "PlanLekcji.json", "Frekwencja": "Frekwencja.json",
+               "FrekwencjaStatystyki": "FrekwencjaStatystyki.json", "Sprawdziany": "Sprawdziany.json",
+               "Homework": "Homework.json", "UwagiIOsiagniecia": "UwagiIOsiagniecia.json",
+               "Zebrania": "Zebrania.json"}
+
+    def handler(request):
+        endpoint = request.url.path.split("/")[-2].removesuffix(".mvc")
+        return httpx.Response(200, json={"success": True, "data": fixture(mapping[endpoint])})
+
+    def rejecting_plain(value):
+        raise gdansk.ParserRejectedMarkup("odrzucone")
+
+    monkeypatch.setattr(gdansk, "client_for", lambda _: httpx.Client(transport=httpx.MockTransport(handler)))
+    monkeypatch.setattr(gdansk, "plain", rejecting_plain)
+    module = gdansk.Module("https://uonetplus-uczen.edu.gdansk.pl/gdansk/test/", {}, [])
+    readings, errors, _ = gdansk.snapshot([module], None, {}, today=date(2016, 10, 3))
+    assert "Zebrania: ParserRejectedMarkup" in errors
+    assert "sensor.vultron_freq_jan_kowalski" in {r.entity for r in readings}   # frekwencja bez HTML

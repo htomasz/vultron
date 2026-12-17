@@ -15,7 +15,8 @@ with atheris.instrument_imports():
     import gdansk
     from _dane import obiekt, wartosc
 
-SEKCJA = (gdansk.GdanskError, ValueError, TypeError, KeyError, AttributeError)
+SEKCJA = (gdansk.GdanskError, ValueError, TypeError, KeyError, AttributeError,
+          gdansk.ParserRejectedMarkup)
 DZIS = date(2026, 12, 17)
 OKRES = {"Id": 1, "NumerOkresu": 1, "DataOd": "2026-09-01", "DataDo": "2027-01-31"}
 DZIENNIK = {"slug": "jan_kowalski", "name": "Jan Kowalski"}
