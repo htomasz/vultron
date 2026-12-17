@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta
 from urllib.parse import urljoin, urlsplit
 
 import httpx
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, ParserRejectedMarkup
 
 PORTAL = "https://uonetplus.edu.gdansk.pl/gdansk/"
 PROVIDER_ATTRS = {"provider": "gdansk", "source_url": PORTAL}
@@ -612,7 +612,8 @@ def snapshot(modules, message_module, config, today=None, *, cached_bodies=None,
                         readings.extend(callback())
                     except AuthenticationError:
                         raise
-                    except (GdanskError, ValueError, TypeError, KeyError, AttributeError, httpx.HTTPError) as exc:
+                    except (GdanskError, ValueError, TypeError, KeyError, AttributeError, ParserRejectedMarkup,
+                            httpx.HTTPError) as exc:
                         # No raw server errors: these can contain cookies or personal data.
                         detail = str(exc) if isinstance(exc, GdanskError) else type(exc).__name__
                         errors.append(f"{label}: {detail}")
@@ -695,7 +696,8 @@ def snapshot(modules, message_module, config, today=None, *, cached_bodies=None,
         try:
             with client_for(message_module) as client:
                 readings.extend(message_readings(client, message_module, all_diaries, cached_bodies))
-        except (GdanskError, ValueError, KeyError, TypeError, AttributeError, httpx.HTTPError) as exc:
+        except (GdanskError, ValueError, KeyError, TypeError, AttributeError, ParserRejectedMarkup,
+                httpx.HTTPError) as exc:
             errors.append("Wiadomości: " + (str(exc) if isinstance(exc, GdanskError) else type(exc).__name__))
     else:
         errors.append("Wiadomości: brak modułu na stronie startowej")

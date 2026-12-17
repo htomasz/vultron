@@ -18,7 +18,7 @@
 - **Bezpieczeństwo logów:** tryb `trace` ukrywa w odpowiedziach tokeny, hasła, certyfikaty, ciągi JWT i token formularza, a adresy loguje bez parametrów zapytania.
 - **Diagnostyka:** błąd HTTP przy publikacji sensora wiadomości i nieudana rejestracja karty Lovelace trafiają do logu.
 - **Odporność: ucięte emoji w danych z eduVULCAN** — tekst z samotną połówką emoji (np. obcięty po stronie serwera) nie przerywa już zapisu całej sekcji do bazy; ten znak zostaje zastąpiony przez „�”.
-- **GPE: zły wpis psuje tylko swoją sekcję** — pusty (`null`) albo nietypowy element listy w odpowiedzi GPE (oceny, frekwencja, statystyki, terminarz) daje błąd tej sekcji w `sensor.vultron_gdansk_status`, zamiast przerywać cały odczyt GPE.
+- **GPE: zły wpis psuje tylko swoją sekcję** — pusty (`null`) albo nietypowy element listy w odpowiedzi GPE (oceny, frekwencja, statystyki, terminarz) albo opis HTML odrzucony przez parser daje błąd tej sekcji w `sensor.vultron_gdansk_status`, zamiast przerywać cały odczyt GPE.
 - **API mobilne: nietypowe daty i okresy** — daty graniczne (0001-01-01, 9999-12-31) ze strefą czasową nie wywracają już ocen, a nieoczekiwane pole `Periods` nie wywraca okresów i statystyk frekwencji.
 - **Testy: fuzzing** — ClusterFuzzLite z harnessami atheris dla parserów GPE i API mobilnego (`fuzz/`), uruchamiany przy każdym PR.
 ## **8.2.7 - Ohnosecond** — 2026-12-15
