@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Vultron · eduVULCAN w Home Assistant</title>
+<meta name="description" content="Vultron: nieoficjalny dodatek Home Assistant dla dziennika eduVULCAN i GPE Gdańsk. Oceny, plan lekcji, wiadomości, frekwencja i terminarz jako encje i karty Lovelace.">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#tresc">Przejdź do treści</a>
+<header class="top">
+  <div class="top-in">
+    <a class="logo" href="./"><img src="favicon.svg" width="28" height="28" alt="">Vultron</a>
+    <nav class="menu" aria-label="Menu">
+      <a href="#funkcje">Funkcje</a>
+      <a href="#karty">Karty</a>
+      <a href="#instalacja">Instalacja</a>
+      <a href="#bezpieczenstwo">Bezpieczeństwo</a>
+      <a href="https://github.com/htomasz/vultron" rel="noopener noreferrer">GitHub</a>
+      <a class="btn btn-primary" href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fhtomasz%2Fvultron" rel="noopener noreferrer">Dodaj do HA</a>
+    </nav>
+  </div>
+</header>
+
+<main id="tresc" class="wrap">
+
+<section class="hero">
+  <div>
+    <p class="prompt"><span class="user">htomasz@ha</span>:<span class="path">~/vultron</span>$ ./dziennik --do-home-assistant</p>
+    <h1><img src="img/logo.webp" width="640" height="173" alt="Vultron"></h1>
+    <p class="chip">wersja 8.2.7 · GPL-3.0 · za darmo</p>
+    <p class="lead">Dziennik <strong>eduVULCAN</strong> (i <strong>GPE Gdańsk</strong>) w Twoim <strong>Home Assistant</strong>. Oceny, plan lekcji, wiadomości, frekwencja i sprawdziany jako encje i gotowe karty.</p>
+    <p class="sub">Dodatek HA albo samodzielny kontener Docker. Wykrywa wszystkie dzieci na koncie rodzica, też przedszkolaki. Dane trafiają do Twojego HA, nie do chmury.</p>
+    <ul class="btns">
+      <li><a class="btn btn-primary btn-big" href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fhtomasz%2Fvultron" rel="noopener noreferrer">Dodaj repozytorium</a></li>
+      <li><a class="btn btn-big" href="#instalacja">Jak zainstalować</a></li>
+      <li><a class="btn btn-big" href="https://github.com/htomasz/vultron/releases" rel="noopener noreferrer">Wydania</a></li>
+    </ul>
+  </div>
+  <figure class="ha">
+    <div class="ha-bar"><span class="burger" aria-hidden="true"></span>Szkoła<span class="tabs" aria-hidden="true"><span class="on">PLAN</span><span>OCENY</span><span>WIADOMOŚCI</span></span></div>
+    <img src="img/planlekcji.webp" width="1136" height="434" alt="Karta planu lekcji: tydzień od poniedziałku do piątku, linia bieżącej godziny, zastępstwo i odwołana lekcja">
+    <div class="badges" aria-hidden="true">
+      <span class="badge"><i>5</i><b>Biologia</b> ocena</span>
+      <span class="badge"><i>2</i><b>Wiadomości</b> nowe</span>
+      <span class="badge"><i>13</i><b>Szczęśliwy numerek</b></span>
+    </div>
+  </figure>
+</section>
+
+<section class="section" aria-labelledby="funkcje">
+  <h2 id="funkcje">Co trafia do Home Assistanta</h2>
+  <p class="intro">Każde dziecko dostaje własny zestaw encji, np. <code>sensor.vultron_oceny_jan_kowalski_p1</code>. Używasz ich w kartach, automatyzacjach i powiadomieniach jak każdej innej encji.</p>
+  <div class="grid">
+    <article class="card"><h3>Plan lekcji</h3><p>Trzy tygodnie: poprzedni, obecny i następny. Zastępstwa, odwołane lekcje i własne zajęcia z kalendarza HA.</p></article>
+    <article class="card"><h3>Oceny</h3><p>Cząstkowe z obu okresów, najnowsze wpisy i zakładka KOŃCOWE z ocenami proponowanymi i wyliczoną średnią.</p></article>
+    <article class="card"><h3>Wiadomości</h3><p>Licznik nieprzeczytanych, lista nadawców i tematów. Treść przeczytanych na kliknięcie, z lokalnej bazy.</p></article>
+    <article class="card"><h3>Terminarz</h3><p>Sprawdziany, kartkówki i zadania domowe, z kolorami według priorytetu.</p></article>
+    <article class="card"><h3>Frekwencja i uwagi</h3><p>Procent obecności i nieobecności, spóźnienia miesiąc po miesiącu. Uwagi i pochwały: pozytywne, negatywne i informacyjne.</p></article>
+    <article class="card"><h3>Przedszkole</h3><p>Wykrywane samo: plan zajęć, obecność z godzinami wejścia i wyjścia, jadłospis z alergenami, opłaty, zebrania.</p></article>
+    <article class="card"><h3>Reszta</h3><p>Szczęśliwy numerek, zebrania, osiągnięcia i karta „co nowego dzisiaj” zbierająca zmiany z całego dnia.</p></article>
+    <article class="card"><h3>Monitoring</h3><p><code>binary_sensor.vultron_rozmiar_alert</code> ostrzega, zanim atrybuty encji przekroczą limit 16 KB recordera HA.</p></article>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="karty">
+  <h2 id="karty">Gotowe karty Lovelace</h2>
+  <p class="intro">Dodatek sam rejestruje karty w zasobach Lovelace przy każdym starcie. Gotowe konfiguracje są w katalogu <code>lovelace/</code>. Zrzuty pokazują dane testowe.</p>
+  <div class="shots">
+    <figure class="shot"><img src="img/oceny3.webp" width="491" height="576" alt="Karta ocen: przedmioty ze średnią i ocenami cząstkowymi" loading="lazy"><figcaption>Oceny<span>przedmioty, najnowsze, końcowe</span></figcaption></figure>
+    <figure class="shot"><img src="img/terminarz.webp" width="490" height="416" alt="Karta terminarza: sprawdziany i zadania domowe" loading="lazy"><figcaption>Terminarz<span>sprawdziany i zadania</span></figcaption></figure>
+    <figure class="shot"><img src="img/wiadomosci.webp" width="491" height="296" alt="Karta wiadomości: dwie nowe wiadomości i jedna przeczytana" loading="lazy"><figcaption>Wiadomości<span>nowe na czerwono, treść na kliknięcie</span></figcaption></figure>
+    <figure class="shot"><img src="img/sznumerek.webp" width="546" height="214" alt="Karta szczęśliwego numerka" loading="lazy"><figcaption>Szczęśliwy numerek<span>czy dziś pytają</span></figcaption></figure>
+    <figure class="shot shot-wide"><img src="img/frekwencja.webp" width="1137" height="213" alt="Karta frekwencji: procent obecności od początku roku i tabela miesięczna" loading="lazy"><figcaption>Frekwencja</figcaption></figure>
+    <figure class="shot shot-wide"><img src="img/uwagi.webp" width="1136" height="223" alt="Karta uwag i pochwał" loading="lazy"><figcaption>Uwagi i pochwały</figcaption></figure>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="automatyzacje">
+  <h2 id="automatyzacje">Automatyzacje i powiadomienia</h2>
+  <div class="split">
+    <div>
+      <p class="intro">Nowa ocena, nowa wiadomość, sprawdzian jutro, zmiana w planie: to zwykłe zmiany stanu encji, więc reagujesz na nie jak na wszystko inne w HA.</p>
+      <div class="grid">
+        <article class="card"><h3>Blueprinty</h3><p>Gotowe szablony w <code>automation/blueprints</code>, w tym Vultron Alert Pack.</p></article>
+        <article class="card"><h3>YAML i Node-RED</h3><p>Przykłady natywnych automatyzacji HA i przepływów Node-RED dla każdej sekcji.</p></article>
+      </div>
+    </div>
+    <figure class="shot"><img src="img/alert.webp" width="411" height="439" alt="Karta monitoringu: rozmiary atrybutów encji i ostrzeżenie o przekroczonym limicie" loading="lazy"><figcaption>Monitoring<span>rozmiar encji i alert</span></figcaption></figure>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="tryby">
+  <h2 id="tryby">Dwa sposoby pobierania</h2>
+  <p class="intro">Encje, karty i automatyzacje są takie same w obu trybach. Gdy API mobilne nie odpowiada, Vultron sam wraca do przeglądarki.</p>
+  <div class="modes">
+    <article class="card">
+      <h3>Przeglądarka (domyślnie)</h3>
+      <p>Loguje się do dziennika tak jak Ty, headless Chromium.</p>
+      <dl class="kv"><dt>co ile</dt><dd>40–60 min w dni robocze</dd><dt>dla kogo</dt><dd>wszyscy, też darmowy eduVULCAN i przedszkole</dd></dl>
+    </article>
+    <article class="card">
+      <h3>API mobilne (<code>mobile_api</code>)</h3>
+      <p>Raz rejestruje się jako telefon „Vultron (Home Assistant)”, potem pobiera bez przeglądarki.</p>
+      <dl class="kv"><dt>co ile</dt><dd>15 min (min. 10)</dd><dt>dla kogo</dt><dd>płatny eduVULCAN, dziecko w szkole</dd></dl>
+    </article>
+  </div>
+  <div class="box">
+    <p>Noc 01:00–05:59 bez zapytań. W weekend tylko o stałych porach. Odstępy są losowe, żeby nie obciążać portalu.</p>
+    <p>GPE Gdańsk: co 40–60 minut także w weekendy, z tą samą przerwą nocną.</p>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="instalacja">
+  <h2 id="instalacja">Instalacja</h2>
+  <p class="intro">Home Assistant OS albo Supervised: dodatek ze sklepu. Home Assistant w zwykłym Dockerze: osobny kontener obok. Oba na amd64 i aarch64.</p>
+  <ol class="steps">
+    <li><strong>Dodaj repozytorium</strong>Przycisk poniżej albo ręcznie: Sklep z aplikacjami → ⋮ → Repozytoria.</li>
+    <li><strong>Zainstaluj Vultron</strong>Znajdź go w sklepie z aplikacjami i kliknij Zainstaluj.</li>
+    <li><strong>Wpisz dane</strong>Login i hasło do dziennika w zakładce Konfiguracja. Przy 2FA także <code>totp_secret</code>.</li>
+    <li><strong>Uruchom i patrz w logi</strong>Pierwsze logowanie sprawdź w zakładce Logi. Karty pojawią się same.</li>
+  </ol>
+  <ul class="btns">
+    <li><a class="btn btn-primary btn-big" href="https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fhtomasz%2Fvultron" rel="noopener noreferrer">Dodaj do Home Assistant</a></li>
+    <li><a class="btn btn-big" href="https://github.com/htomasz/vultron/blob/main/DOCKER.md" rel="noopener noreferrer">Docker krok po kroku</a></li>
+    <li><a class="btn btn-big" href="https://github.com/htomasz/vultron/blob/main/GDANSK.pl.md" rel="noopener noreferrer">GPE Gdańsk</a></li>
+  </ul>
+  <div class="box">
+    <p>Adres repozytorium do wpisania ręcznie: <code>https://github.com/htomasz/vultron</code></p>
+  </div>
+  <div class="box">
+    <p><strong>Raspberry Pi z 2 GB RAM:</strong> włącz zram (dodatek zram / swap). Chromium przy logowaniu potrzebuje pamięci, a bez zapasu logowanie może się czasem zawiesić.</p>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="bezpieczenstwo">
+  <h2 id="bezpieczenstwo">Bezpieczeństwo</h2>
+  <p class="intro">To dane dzieci i hasło rodzica. Kolejność priorytetów: bezpieczeństwo, potem funkcje, potem wygoda.</p>
+  <div class="grid">
+    <article class="card"><h3>Nie zablokuje konta</h3><p>Po dwóch odrzuconych logowaniach z rzędu przestaje próbować i czeka, aż poprawisz dane.</p></article>
+    <article class="card"><h3>Sekrety zostają u Ciebie</h3><p>Hasła, tokeny i klucz urządzenia nie trafiają do logów. Pliki z sekretami mają prawa <code>0600</code>.</p></article>
+    <article class="card"><h3>Tylko HTTPS</h3><p>Zapytania idą tylko do serwerów dziennika, bez przekierowań poza domenę.</p></article>
+    <article class="card"><h3>Sprawdzane w CI</h3><p>CodeQL, Semgrep, Bandit, Trivy, gitleaks, zizmor i OpenSSF Scorecard. Wydania podpisane (Sigstore).</p></article>
+  </div>
+  <p><a href="https://github.com/htomasz/vultron/blob/main/SECURITY.md" rel="noopener noreferrer">Zgłoś podatność</a></p>
+</section>
+
+<section class="section" aria-labelledby="uwaga">
+  <h2 id="uwaga">Zanim zainstalujesz</h2>
+  <div class="box box-warn">
+    <p><strong>Nieoficjalny projekt.</strong> Vultron nie jest związany z firmą VULCAN ani z Home Assistant.</p>
+    <p>Automatyczny dostęp do portalu łamie regulamin eduVULCAN.pl. Korzystasz na własną odpowiedzialność: autor nie odpowiada za blokady kont ani błędy synchronizacji.</p>
+    <p><a href="https://github.com/htomasz/vultron#%EF%B8%8F-nota-prawna" rel="noopener noreferrer">Pełna nota prawna w README</a></p>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <p><strong>Vultron 8.2.7</strong> · GPL-3.0-or-later ·
+      <a href="https://github.com/htomasz/vultron" rel="noopener noreferrer">kod źródłowy</a> ·
+      <a href="https://github.com/htomasz/vultron/blob/main/vultron/CHANGELOG.md" rel="noopener noreferrer">co nowego</a> ·
+      <a href="https://github.com/htomasz/vultron/issues/new/choose" rel="noopener noreferrer">zgłoś błąd</a> ·
+      <a href="https://htomasz.github.io/">inne projekty</a></p>
+    <p>Strona statyczna: bez JavaScriptu, bez ciasteczek, bez śledzenia. Hostowana na GitHub Pages.</p>
+  </div>
+</footer>
+</body>
+</html>
