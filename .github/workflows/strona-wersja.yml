@@ -1,0 +1,39 @@
+name: Wersja na stronie
+
+# Wersja na stronie (gałąź gh-pages) musi się zgadzać z vultron/config.yaml.
+# Czerwony = po wydaniu zaktualizuj etykietę w hero i stopkę na gh-pages.
+on:
+  push:
+    branches: [main]
+    paths: ['vultron/config.yaml', '.github/workflows/strona-wersja.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wersja:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: gh-pages
+          path: strona
+          persist-credentials: false
+      - name: Porównaj wersje
+        run: |
+          set -eu
+          ver=$(sed -n 's/^version: "\([0-9.]*\)".*/\1/p' vultron/config.yaml)
+          [ -n "$ver" ] || { echo "::error::Brak wersji w vultron/config.yaml"; exit 1; }
+          # Oba miejsca muszą istnieć: etykieta w hero i stopka
+          for wzor in "wersja $ver" "Vultron $ver"; do
+            grep -qF "$wzor" strona/index.html || { echo "::error file=index.html::Brak \"$wzor\" na stronie"; exit 1; }
+          done
+          # Żadnej innej wersji na stronie
+          inne=$(grep -oE '(wersja|Vultron) [0-9]+\.[0-9]+\.[0-9]+' strona/index.html | awk -v v="$ver" '$2 != v')
+          [ -z "$inne" ] || { echo "::error file=index.html::Stara wersja na stronie: $inne (config.yaml: $ver)"; exit 1; }
+          echo "Strona i config.yaml: $ver"
