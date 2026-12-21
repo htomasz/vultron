@@ -1,4 +1,6 @@
 # 🧩 Changelog
+## **8.2.8 - Ohnosecond** — 2026-12-21
+- **Bezpieczeństwo: obraz przebudowany z poprawkami Alpine** — aktualne `busybox`, `sqlite` i `cups-libs` (zależność Chromium) usuwają podatności wykryte przez Trivy (DoS w `ifsbreakup()` i przepełnienie w `wget` FTP w busybox, wykonanie poleceń przez `.recover` w CLI sqlite, wstrzyknięcie w statusach drukarki w cups). Vultron nie używał podatnych funkcji, ale obraz ich już nie zawiera. Zmian w kodzie i konfiguracji brak, nic nie musisz robić.
 ## **8.2.7 - Ohnosecond** — 2026-12-15
 - **Plan lekcji (API mobilne): plakietka „Bez wspomagającego”** — z `mobile_api` nieobecność nauczyciela wspomagającego pierwszego daje teraz ten sam status `WSP` co w trybie WWW. (#123, dzięki @mateuszbanczyk za log)
 - **Plan lekcji (API mobilne): uczniowie zwolnieni / okienko → „Odwołane”** — skutek nieobecności nauczyciela prowadzącego jest odczytywany tak jak na stronie WWW, więc lekcja, na której uczniowie są zwolnieni, znów jest oznaczana jako odwołana (od 8.2.6 tylko `ClassAbsence`).
