@@ -1,4 +1,6 @@
 # 🧩 Changelog
+## **8.2.9 - Ohnosecond** — 2026-12-24
+- **Aktualizacja zależności obrazu** — baza Alpine 3.25.0 → 3.25.1 i Selenium 4.54.0 → 4.55.0 (steruje Chromium przy logowaniu). Pozostałe paczki Alpine, w tym Chromium, w wersjach z dnia budowania obrazu. Zmian w kodzie i konfiguracji brak, nic nie musisz robić.
 ## **8.2.8 - Ohnosecond** — 2026-12-21
 - **Bezpieczeństwo: obraz przebudowany z poprawkami Alpine** — aktualne `busybox`, `sqlite` i `cups-libs` (zależność Chromium) usuwają podatności wykryte przez Trivy (DoS w `ifsbreakup()` i przepełnienie w `wget` FTP w busybox, wykonanie poleceń przez `.recover` w CLI sqlite, wstrzyknięcie w statusach drukarki w cups). Vultron nie używał podatnych funkcji, ale obraz ich już nie zawiera. Zmian w kodzie i konfiguracji brak, nic nie musisz robić.
 ## **8.2.7 - Ohnosecond** — 2026-12-15
