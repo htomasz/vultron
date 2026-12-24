@@ -1,13 +1,13 @@
 # Przypięta wersja i digest (indeks multi-arch): każda instalacja buduje się
 # z tej samej bazy. Podbija Dependabot (ekosystem "docker").
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 LABEL \
     io.hass.name="Vultron" \
     io.hass.description="TotalnieNIEzaawansowana integracja z EduVulcan.pl (Beard-second)" \
     io.hass.arch="amd64|aarch64" \
     io.hass.type="addon" \
-    io.hass.version="9.0.0.39" \
+    io.hass.version="9.0.0.40" \
     maintainer="htomasz"
 
 ENV PYTHONUNBUFFERED=1
