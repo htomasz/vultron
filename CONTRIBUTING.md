@@ -12,7 +12,7 @@ i nie mógł się powstrzymać. W każdym przypadku: dzięki, że wpadłeś.
 | [@xtronets](https://github.com/xtronets) | Waga oceny cząstkowej w sensorze ocen (#106), opcja `lovelace_cards`, czyli tylko wybrane karty w dashboardzie (#107). |
 | [@keysim86](https://github.com/keysim86) | `mwc-button` → `ha-button`, zanim HA wyrzucił stare przyciski z frontendu (#108). |
 | [@imbaczek](https://github.com/imbaczek) | GPE Gdańsk: duże listy ocen dzielone na części (#119), treść wiadomości w karcie (#120), niezawodne powiadomienia o nowych ocenach (#122). |
-| Testy i zgłoszenia | [@Tiktack](https://github.com/Tiktack) (testy GPE i gotowego obrazu, #121), [@mateuszbanczyk](https://github.com/mateuszbanczyk) (dane i log do #123), [@elgatho](https://github.com/elgatho) (zgłoszenie błędu). |
+| Testy i zgłoszenia | [@Tiktack](https://github.com/Tiktack) (testy GPE i gotowego obrazu, #121), [@mateuszbanczyk](https://github.com/mateuszbanczyk) (dane i log do #123), [@elgatho](https://github.com/elgatho) (zgłoszenie błędu), [@h3xen](https://github.com/h3xen) (zgłoszenie w sprawie wiadomości, #73). |
 | Dependabot 🤖 | Co tydzień podbija wersje zależności. Nie pije kawy, nie narzeka. |
 
 Twoje nazwisko może być następne.
