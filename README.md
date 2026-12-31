@@ -58,10 +58,14 @@ Dane z eduVULCAN Vultron pobiera na dwa sposoby:
 
 Konta GPE Gdańsk mogą korzystać z opcjonalnego dostawcy `gdansk`. Konfigurację GPE, obsługiwane dane i ograniczenia opisuje ten dokument: [PL](https://github.com/htomasz/vultron/blob/main/GDANSK.pl.md) | [EN](https://github.com/htomasz/vultron/blob/main/GDANSK.md). Domyślnie nadal używany jest eduVULCAN.
 
-## 🙏 Co-authored-by:
+## 🙏 Współtwórcy
 - AI - *każde* :D
 - Tomasz H.
 - [@KamillJot](https://github.com/KamillJot) — wsparcie dla [GPE Gdańsk](GDANSK.md)
+- [@xtronets](https://github.com/xtronets) — waga ocen i wybór kart (`lovelace_cards`)
+- [@keysim86](https://github.com/keysim86) — naprawa przycisków w kartach
+- [@imbaczek](https://github.com/imbaczek) — GPE Gdańsk: oceny, treść wiadomości, powiadomienia
+- Testy i zgłoszenia: [pełna lista](CONTRIBUTING.md#kto-tu-siedzi)
 - 🏴‍☠️ **Kradzione:** pomysł logowania przez API mobilne eduVULCAN podpatrzony w [dampud/vulcan](https://github.com/dampud/vulcan) (AGPL-3.0), a oni w [iris](https://github.com/bbrjpl1310b/iris) (AGPL-3.0). Implementacja w Vultronie (`vultron/hebe.py`) jest napisana od nowa (GPL-3.0-or-later). Dzięki!
 
 ##
